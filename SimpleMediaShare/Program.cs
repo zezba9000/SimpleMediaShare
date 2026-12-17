@@ -5,7 +5,7 @@ using Reign;
 using System.Net;
 using System.Text.RegularExpressions;
 
-namespace VLCVideoShare
+namespace SimpleMediaShare
 {
     static class Program
     {
@@ -152,7 +152,7 @@ namespace VLCVideoShare
 			{
 				try
 				{
-					natDevice = NATUtils.OpenPort(true, true, port, 60 * 60 * 8, "VLCVideoShare");
+					natDevice = NATUtils.OpenPort(true, true, port, 60 * 60 * 8, "SimpleMediaShare");
 				}
 				catch (Exception e)
 				{

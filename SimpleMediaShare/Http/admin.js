@@ -2,7 +2,7 @@ const $ = selector => document.querySelector(selector);
 const error = $(".error");
 
 function post(action, body) {
-    return fetch(`/admin/${action}`, { method: "POST", headers: { "X-VLC-Admin": "1" }, body });
+    return fetch(`/admin/${action}`, { method: "POST", headers: { "X-SimpleMediaShare-Admin": "1" }, body });
 }
 
 async function signIn(event) {

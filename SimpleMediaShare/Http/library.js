@@ -123,7 +123,7 @@ function render(listing) {
     $("#logout").hidden = !password;
     const title = breadcrumbs.at(-1)?.name || "Library";
     $("#title").textContent = title;
-    document.title = `${title} · VLC Video Share`;
+    document.title = `${title} · Simple Media Share`;
     const address = new URL(location.origin);
     remote.disabled = !externalAddress || externalAddress === "0.0.0.0";
     remote.checked = !remote.disabled && page.searchParams.get("use-external") !== "false";

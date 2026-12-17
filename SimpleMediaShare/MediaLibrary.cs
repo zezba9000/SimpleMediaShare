@@ -1,4 +1,4 @@
-namespace VLCVideoShare;
+namespace SimpleMediaShare;
 
 record Folder(string Name, string Path, bool HasThumbnail = false);
 record ScanItem(string Path, string Image, bool IsFolder = false, string Fallback = null);

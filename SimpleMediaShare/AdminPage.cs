@@ -2,7 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace VLCVideoShare;
+namespace SimpleMediaShare;
 
 record ScanStatus(bool TmdbEnabled, bool Running = false, int Existing = 0, int Artwork = 0, int Folders = 0,
 	int Frames = 0, int Errors = 0, string Current = null, string LastError = null, bool Finished = false,
@@ -10,7 +10,7 @@ record ScanStatus(bool TmdbEnabled, bool Running = false, int Existing = 0, int 
 
 sealed class AdminPage(string password, MediaLibrary library)
 {
-	private const string CookieName = "vlc-admin";
+	private const string CookieName = "simplemediashare-admin";
 	private readonly object gate = new();
 	private string session;
 	private DateTime expires;
@@ -25,7 +25,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 		response.Headers["X-Frame-Options"] = "DENY";
 		string route = request.Url.AbsolutePath;
 		bool post = request.HttpMethod == "POST";
-		if (post && request.Headers["X-VLC-Admin"] != "1")
+		if (post && request.Headers["X-SimpleMediaShare-Admin"] != "1")
 		{
 			response.StatusCode = 403;
 			return;

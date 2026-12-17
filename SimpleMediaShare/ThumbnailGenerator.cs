@@ -4,7 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace VLCVideoShare;
+namespace SimpleMediaShare;
 
 sealed class ThumbnailGenerator(string token, HttpClient client = null)
 {
@@ -193,7 +193,7 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 		}
 		catch (System.ComponentModel.Win32Exception e)
 		{
-			throw new IOException($"Cannot start {tool}. Install FFmpeg and FFprobe on PATH or beside VLCVideoShare.", e);
+			throw new IOException($"Cannot start {tool}. Install FFmpeg and FFprobe on PATH or beside SimpleMediaShare.", e);
 		}
 		using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 		using var output = new MemoryStream();

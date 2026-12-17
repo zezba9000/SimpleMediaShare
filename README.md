@@ -1,8 +1,7 @@
-# VLC-Video-Share
-Simple HTTP server designed around sharing Video or Audio to VLC compatible devices
-* Simply copy URLs and paste them into VLC streams and it just works.
-* Or download files to other devices.
-* To host, pass in the folders you want to share: `VLCVideoShare <path-to-folder> <path-to-folder> ...`
+# SimpleMediaShare
+An HTTP server for streaming video and audio to VLC and other compatible players, or downloading files to other devices.
+
+* To host, pass in the folders you want to share: `SimpleMediaShare <path-to-folder> <path-to-folder> ...`
 * Browse to `http://localhost:8085/` on the server. Select a folder and use **Copy link** to open a network stream in VLC. Turn off **Use remote IP links** to use the address in your browser instead.
 
 ## Other options
@@ -30,7 +29,7 @@ Shows/
 
    ```powershell
    $env:TMDB_READ_TOKEN = '<your TMDB read access token>'
-   .\VLCVideoShare.exe 'D:\Movies' 'D:\Shows' --pass '<share password>' --admin-pass '<separate admin password>'
+   .\SimpleMediaShare.exe 'D:\Movies' 'D:\Shows' --pass '<share password>' --admin-pass '<separate admin password>'
    ```
 
 4. Open `http://localhost:8085/admin`, sign in and click **Generate missing thumbnails**. The scan runs one item at a time across all shares, including subfolders, and never replaces existing JPGs. You can leave the page and return to see progress.
@@ -66,12 +65,12 @@ The scripts forward additional `dotnet publish` options. Use `-r` to target anot
 Equivalent commands without the scripts:
 
 ```sh
-dotnet publish VLCVideoShare -c Release -r win-x64
-dotnet publish VLCVideoShare -c Release -r osx-arm64
-dotnet publish VLCVideoShare -c Release -r linux-x64
-dotnet publish VLCVideoShare -c Release -r linux-x64 -p:UseSystemFFmpeg=true
+dotnet publish SimpleMediaShare -c Release -r win-x64
+dotnet publish SimpleMediaShare -c Release -r osx-arm64
+dotnet publish SimpleMediaShare -c Release -r linux-x64
+dotnet publish SimpleMediaShare -c Release -r linux-x64 -p:UseSystemFFmpeg=true
 ```
 
 Use `x64` or `arm64` for each platform. Both `dotnet build` and `dotnet publish` automatically restore the target's [DevEnvy FFmpeg LGPLv2 binaries](https://www.nuget.org/packages/DevEnvy.FFmpeg.Binaries.LGPLv2.Runtime.win-x64/) into the NuGet cache. The Linux system option skips this download and packaging. No tools are downloaded at server startup.
 
-Deploy the **entire publish directory** printed by the command, including `Http`, the native libraries and `FFmpeg-THIRD-PARTY-NOTICES.txt` when bundled. If transferring a Unix build from Windows or through a format that drops executable permissions, run `chmod +x VLCVideoShare ffmpeg ffprobe` in the destination directory (only `VLCVideoShare` for system FFmpeg).
+Deploy the **entire publish directory** printed by the command, including `Http`, the native libraries and `FFmpeg-THIRD-PARTY-NOTICES.txt` when bundled. If transferring a Unix build from Windows or through a format that drops executable permissions, run `chmod +x SimpleMediaShare ffmpeg ffprobe` in the destination directory (only `SimpleMediaShare` for system FFmpeg).
