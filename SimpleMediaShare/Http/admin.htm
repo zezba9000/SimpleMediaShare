@@ -18,10 +18,11 @@
     <main class="wrap admin">
         <h1>Admin</h1>
         <section class="panel">
-            <h2><svg><use href="/icons.svg#film"/></svg>Missing thumbnails</h2>
-            <p>Scan all shared folders and save a matching JPG beside each video. Existing images are left alone.</p>
+            <h2><svg><use href="/icons.svg#film"/></svg>Thumbnails</h2>
+            <p>Scan all shared folders and save a matching JPG beside each video. By default, only missing thumbnails are generated.</p>
             <p id="source"></p>
-            <label class="toggle"><input id="folders" type="checkbox" checked>Include folder covers (folder.jpg)</label>
+            <label class="toggle"><input id="folders" type="checkbox" autocomplete="off">Include folder covers (folder.jpg)</label>
+            <label class="toggle"><input id="regenerate" type="checkbox" autocomplete="off">Regenerate all thumbnails (replace existing JPGs)</label>
             <button class="primary" id="start" disabled>Generate missing thumbnails</button>
             <p id="status" role="status"></p>
             <dl hidden>

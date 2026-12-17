@@ -24,7 +24,7 @@ Shows/
     Alpine Trails S01E01.jpg
 ```
 
-### Generate missing images
+### Generate or regenerate thumbnails
 1. Give the server write access to the media folders. Builds include FFmpeg and FFprobe by default. Only the [Linux system-FFmpeg option](#building) requires installing both tools separately.
 2. For movie and TV artwork, set the server environment variable `TMDB_READ_TOKEN` to your [TMDB API Read Access Token](https://www.themoviedb.org/settings/api) before starting the server. Searches send titles, years and folder names to TMDB, not video files. Leave the token unset for local-only generation.
 3. Start the server, for example in PowerShell:
@@ -34,11 +34,15 @@ Shows/
    .\SimpleMediaShare.exe 'D:\Movies' 'D:\Shows' --pass '<share password>' --admin-pass '<separate admin password>'
    ```
 
-4. Open `http://localhost:8085/admin`, sign in and click **Generate missing thumbnails**. The scan runs one item at a time across all shares, including subfolders, and never replaces existing JPGs. You can leave the page and return to see progress.
+4. Open `http://localhost:8085/admin`, sign in and click **Generate missing thumbnails**. By default, the scan skips existing JPGs and leaves folder covers alone. It runs one item at a time across all shares, including subfolders. You can leave the page and return to see progress.
+
+Both scan options are off by default:
+* **Include folder covers** generates `folder.jpg` using a TMDB match for the folder name or artwork from a video or subfolder.
+* **Regenerate all thumbnails** replaces existing video JPGs, including custom artwork. It replaces folder covers only if **Include folder covers** is also checked.
+
+To regenerate one video, sign in to Admin, return to the library and click the refresh button beside its thumbnail. The preview updates in place. If generation fails, the previous JPG stays in place.
 
 With TMDB enabled, the server tries the embedded movie or show title first. If the tags are missing, generic, or don't yield artwork, it searches again using the cleaned filename (including `S01E01` episodes) without carrying over the embedded year. Identical searches run only once. FFmpeg captures the midpoint frame only when no TMDB artwork is available.
-
-**Include folder covers** also looks up folder names as movies or shows, falling back to artwork from a video or subfolder. To regenerate a specific cover, remove its JPG and rescan.
 
 Use a trusted network or HTTPS reverse proxy: plain HTTP is unencrypted, and stream URLs and downloaded playlists include the share password. The admin password is separate and is never added to stream URLs. The admin session expires after eight hours or on another admin sign-in.
 

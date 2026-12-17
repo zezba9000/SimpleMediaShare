@@ -18,12 +18,50 @@ function folderUrl(path) {
 
 function preview(row, item) {
     if (!item.hasThumbnail) return;
+    const container = row.querySelector(".preview");
     const image = new Image();
     image.alt = "";
     image.loading = "lazy";
     image.addEventListener("error", () => image.remove());
-    image.src = url({ thumbnail: item.path, pass: password });
-    row.querySelector(".preview").append(image);
+    const params = { thumbnail: item.path, pass: password };
+    if (item.revision) params.v = item.revision;
+    image.src = url(params);
+    container.querySelector("img")?.remove();
+    container.append(image);
+}
+
+async function refreshAdmin() {
+    if ($("#admin").hidden) return;
+    try {
+        const response = await fetch("/admin/session");
+        $("#files").classList.toggle("can-regenerate", response.ok && await response.json());
+    } catch {
+        $("#files").classList.remove("can-regenerate");
+    }
+}
+
+async function regenerateThumbnail(row, item, button) {
+    button.disabled = true;
+    try {
+        const query = new URLSearchParams({ path: item.path });
+        const response = await fetch(`/admin/thumbnail?${query}`, {
+            method: "POST", headers: { "X-SimpleMediaShare-Admin": "1" }
+        });
+        if (response.status === 401) {
+            $("#files").classList.remove("can-regenerate");
+            return notify("Sign in to Admin again.");
+        }
+        if (response.status === 409) return notify("Thumbnail generation is busy. Try again shortly.");
+        if (!response.ok) throw new Error();
+        item.hasThumbnail = true;
+        item.revision = Date.now();
+        preview(row, item);
+        notify("Thumbnail regenerated");
+    } catch {
+        notify("Could not regenerate thumbnail.");
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function folderRow(item) {
@@ -90,7 +128,14 @@ function fileRow(item, origin, allowDownloads) {
     const extension = item.name.includes(".") ? item.name.split(".").pop().toUpperCase() : "";
     row.querySelector(".name").textContent = item.name;
     row.querySelector(".details").textContent = [extension, formatSize(item.size)].filter(Boolean).join("  ·  ");
-    if (!item.video) row.querySelector("use").setAttribute("href", "/icons.svg#file");
+    const regenerate = row.querySelector(".regenerate");
+    if (item.video) {
+        regenerate.setAttribute("aria-label", `Regenerate thumbnail for ${item.name}`);
+        regenerate.addEventListener("click", () => regenerateThumbnail(row, item, regenerate));
+    } else {
+        regenerate.remove();
+        row.querySelector("use").setAttribute("href", "/icons.svg#file");
+    }
     preview(row, item);
 
     const stream = url({ download: item.path, pass: password }, origin);
@@ -134,6 +179,7 @@ function filterItems() {
 function render(listing) {
     const { folders, files, breadcrumbs, externalAddress } = listing;
     $("#admin").hidden = !listing.adminEnabled;
+    refreshAdmin();
     $("#logout").hidden = !password;
     const title = breadcrumbs.at(-1)?.name || "Library";
     $("#title").textContent = title;
@@ -199,7 +245,12 @@ $("#logout").addEventListener("click", () => {
     location.replace("/");
 });
 window.addEventListener("pageshow", event => {
-    if (event.persisted && password !== (sessionStorage.getItem("sharePassword") ?? "")) location.reload();
+    if (!event.persisted) return;
+    if (password !== (sessionStorage.getItem("sharePassword") ?? "")) location.reload();
+    else if (!$("#admin").hidden) load();
+});
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshAdmin();
 });
 $("#filter").addEventListener("input", filterItems);
 if (page.searchParams.has("pass")) {

@@ -19,9 +19,11 @@ async function signIn(event) {
 async function refresh(start = false) {
     const button = $("#start");
     const folders = $("#folders");
-    button.disabled = true;
+    const regenerate = $("#regenerate");
+    folders.disabled = regenerate.disabled = button.disabled = true;
     try {
-        const response = start ? await post(`thumbnails?folders=${folders.checked}`) : await fetch("/admin/thumbnails");
+        const options = new URLSearchParams({ folders: folders.checked, regenerate: regenerate.checked });
+        const response = start ? await post(`thumbnails?${options}`) : await fetch("/admin/thumbnails");
         if (response.status === 401) return location.replace("/admin");
         if (!response.ok && response.status !== 409) throw new Error();
         const scan = await response.json();
@@ -36,7 +38,8 @@ async function refresh(start = false) {
         $("#existing").textContent = scan.existing;
         $("#errors").textContent = scan.errors;
         error.textContent = [scan.warning, scan.lastError].filter(Boolean).join(" ");
-        folders.disabled = button.disabled = scan.running;
+        if (response.status === 409 && !scan.running) error.textContent = "A thumbnail is being generated. Try again shortly.";
+        folders.disabled = regenerate.disabled = button.disabled = scan.running;
         if (scan.running) setTimeout(refresh, 1000);
     } catch {
         error.textContent = "Could not read scan progress. Reload to reconnect.";
@@ -57,6 +60,9 @@ if ($("#login")) {
         } catch {
             error.textContent = "Could not sign out. Try again.";
         }
+    });
+    $("#regenerate").addEventListener("change", event => {
+        $("#start").textContent = event.target.checked ? "Regenerate all thumbnails" : "Generate missing thumbnails";
     });
     $("#start").addEventListener("click", () => refresh(true));
     refresh();

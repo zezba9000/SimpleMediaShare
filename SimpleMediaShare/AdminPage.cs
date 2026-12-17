@@ -16,6 +16,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 	private DateTime expires;
 	private readonly string token = Environment.GetEnvironmentVariable("TMDB_READ_TOKEN");
 	private volatile ScanStatus status;
+	private Task worker = Task.CompletedTask;
 
 	public async Task HandleAsync(HttpListenerContext context)
 	{
@@ -72,9 +73,36 @@ sealed class AdminPage(string password, MediaLibrary library)
 			await WebFiles.AssetAsync(response, authenticated ? "admin.htm" : "login.htm", "text/html; charset=utf-8");
 			return;
 		}
+		if (request.HttpMethod == "GET" && route == "/admin/session")
+		{
+			await WebFiles.JsonAsync(response, authenticated, WebJson.Default.Boolean);
+			return;
+		}
 		if (!authenticated)
 		{
 			response.StatusCode = 401;
+			return;
+		}
+		if (post && route == "/admin/thumbnail")
+		{
+			string path = request.QueryString["path"];
+			if (string.IsNullOrWhiteSpace(path))
+			{
+				response.StatusCode = 400;
+				return;
+			}
+			Task single;
+			lock (gate)
+			{
+				if (!worker.IsCompleted)
+				{
+					response.StatusCode = 409;
+					return;
+				}
+				worker = single = Task.Run(() => GenerateAsync(new ThumbnailGenerator(token), library.VideoItem(path), true));
+			}
+			await single;
+			response.StatusCode = 204;
 			return;
 		}
 		if (route != "/admin/thumbnails" || (!post && request.HttpMethod != "GET"))
@@ -87,13 +115,14 @@ sealed class AdminPage(string password, MediaLibrary library)
 		{
 			lock (gate)
 			{
-				if (status?.Running == true) response.StatusCode = 409;
+				if (!worker.IsCompleted) response.StatusCode = 409;
 				else
 				{
 					var generator = new ThumbnailGenerator(token);
 					status = new(generator.TmdbEnabled, Running: true);
-					bool includeFolders = request.QueryString["folders"] != "false";
-					_ = Task.Run(() => ScanAsync(generator, includeFolders));
+					bool includeFolders = request.QueryString["folders"] == "true";
+					bool regenerate = request.QueryString["regenerate"] == "true";
+					worker = Task.Run(() => ScanAsync(generator, includeFolders, regenerate));
 					response.StatusCode = 202;
 				}
 			}
@@ -101,7 +130,15 @@ sealed class AdminPage(string password, MediaLibrary library)
 		await WebFiles.JsonAsync(response, status ?? new(!string.IsNullOrWhiteSpace(token)), WebJson.Default.ScanStatus);
 	}
 
-	private async Task ScanAsync(ThumbnailGenerator generator, bool includeFolders)
+	private Task<bool> GenerateAsync(ThumbnailGenerator generator, ScanItem item, bool regenerate)
+	{
+		// Existing artwork must pass the same share and link checks as a thumbnail read.
+		bool overwrite = regenerate && File.Exists(item.Image);
+		if (overwrite) library.Resolve(item.Image);
+		return generator.GenerateAsync(item, overwrite);
+	}
+
+	private async Task ScanAsync(ThumbnailGenerator generator, bool includeFolders, bool regenerate)
 	{
 		void Report(string message)
 		{
@@ -114,7 +151,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 			// Only one worker touches the drives, even if multiple requests start a scan.
 			foreach (var item in library.Scan(includeFolders, Report))
 			{
-				if (File.Exists(item.Image))
+				if (!regenerate && File.Exists(item.Image))
 				{
 					status = status with { Existing = status.Existing + 1 };
 					continue;
@@ -122,7 +159,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 				status = status with { Current = Path.GetFileName(item.Path), Warning = generator.TmdbWarning };
 				try
 				{
-					bool fromTmdb = await generator.GenerateAsync(item);
+					bool fromTmdb = await GenerateAsync(generator, item, regenerate);
 					status = item.IsFolder ? status with { Folders = status.Folders + 1 }
 						: fromTmdb ? status with { Artwork = status.Artwork + 1 }
 						: status with { Frames = status.Frames + 1 };

@@ -19,7 +19,7 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 	public bool TmdbEnabled => !string.IsNullOrWhiteSpace(token);
 	public string TmdbWarning { get; private set; }
 
-	public async Task<bool> GenerateAsync(ScanItem item)
+	public async Task<bool> GenerateAsync(ScanItem item, bool overwrite = false)
 	{
 		Metadata metadata = null;
 		try
@@ -47,13 +47,13 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 			if (!IsJpeg(jpeg)) throw new InvalidDataException("FFmpeg returned no midpoint frame.");
 		}
 
-		// Publish a complete JPEG, never replacing a sidecar added during the scan.
+		// Keep the previous image in place until the new JPEG is ready.
 		string temp = Path.Combine(Path.GetDirectoryName(item.Image), $".{Guid.NewGuid():N}.tmp");
 		try
 		{
 			if (!fromTmdb && item.IsFolder) File.Copy(item.Fallback, temp);
 			else await File.WriteAllBytesAsync(temp, jpeg);
-			File.Move(temp, item.Image, overwrite: false);
+			File.Move(temp, item.Image, overwrite);
 		}
 		finally
 		{

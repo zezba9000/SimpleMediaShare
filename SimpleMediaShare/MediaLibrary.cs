@@ -50,6 +50,14 @@ sealed class MediaLibrary
 
 	private static string FolderImage(string path) => Path.Combine(path, "folder.jpg");
 
+	public ScanItem VideoItem(string path)
+	{
+		path = Resolve(path);
+		if (!VideoExtensions.Contains(Path.GetExtension(path)) || !File.Exists(path))
+			throw new FileNotFoundException();
+		return new(path, Path.ChangeExtension(path, ".jpg"));
+	}
+
 	public string Thumbnail(string path)
 	{
 		path = Resolve(path);
