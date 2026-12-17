@@ -59,21 +59,16 @@ sealed class MediaLibrary
 		return true;
 	}
 
-	public ScanItem VideoItem(string path)
+	public ScanItem ThumbnailItem(string path)
 	{
 		path = Resolve(path);
+		if (Directory.Exists(path)) return new(path, FolderImage(path), true);
 		if (!VideoExtensions.Contains(Path.GetExtension(path)) || !File.Exists(path))
 			throw new FileNotFoundException();
 		return new(path, Path.ChangeExtension(path, ".jpg"));
 	}
 
-	public string Thumbnail(string path)
-	{
-		path = Resolve(path);
-		if (Directory.Exists(path)) return Resolve(FolderImage(path));
-		if (!VideoExtensions.Contains(Path.GetExtension(path))) throw new FileNotFoundException();
-		return Resolve(Path.ChangeExtension(path, ".jpg"));
-	}
+	public string Thumbnail(string path) => Resolve(ThumbnailItem(path).Image);
 
 	private static Folder Describe(string path) => new(new DirectoryInfo(path).Name, path, File.Exists(FolderImage(path)));
 
@@ -115,7 +110,7 @@ sealed class MediaLibrary
 		return listing;
 	}
 
-	public IEnumerable<ScanItem> Scan(bool includeFolders, Action<string> onError, string folder = null)
+	public IEnumerable<ScanItem> Scan(bool includeFolders, Action<string> onError, string folder = null, bool existingOnly = false)
 	{
 		var visited = new HashSet<string>(PathComparer);
 		return folder == null ? roots.SelectMany(Visit) : Visit(folder);
@@ -133,6 +128,11 @@ sealed class MediaLibrary
 				onError(e.Message);
 				yield break;
 			}
+
+			// Maintenance also covers folder.jpg in folders without videos. Process shared sidecars once.
+			var images = existingOnly ? entries.OfType<FileInfo>()
+				.Where(file => (file.Attributes & Excluded) == 0 && PathComparer.Equals(file.Extension, ".jpg"))
+				.Select(file => file.Name).ToHashSet(PathComparer) : null;
 
 			// Visit children first so a season or episode cover can represent its parent.
 			bool containsVideos = false;
@@ -154,15 +154,18 @@ sealed class MediaLibrary
 				{
 					containsVideos = true;
 					image = Path.ChangeExtension(entry.FullName, ".jpg");
-					if (!includeFolders && PathComparer.Equals(Path.GetFileName(image), "folder.jpg")) continue;
+					string name = Path.GetFileName(image);
+					if ((!includeFolders || existingOnly) && PathComparer.Equals(name, "folder.jpg")) continue;
+					if (existingOnly && !images.Remove(name)) continue;
 					yield return new(entry.FullName, image);
 				}
 				else continue;
 
-				if (includeFolders && fallback == null && File.Exists(image)
+				if (includeFolders && !existingOnly && fallback == null && File.Exists(image)
 					&& (File.GetAttributes(image) & Excluded) == 0) fallback = image;
 			}
-			if (includeFolders && containsVideos) yield return new(path, FolderImage(path), true, fallback);
+			if (includeFolders && (existingOnly ? images.Contains("folder.jpg") : containsVideos))
+				yield return new(path, FolderImage(path), true, fallback);
 		}
 	}
 }

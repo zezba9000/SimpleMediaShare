@@ -6,7 +6,7 @@ namespace SimpleMediaShare;
 
 record ScanStatus(bool TmdbEnabled, bool Running = false, int Existing = 0, int Artwork = 0, int Folders = 0,
 	int Frames = 0, int Errors = 0, string Current = null, string LastError = null, bool Finished = false,
-	string Warning = null, bool Deleting = false, int Deleted = 0);
+	string Warning = null, bool Deleting = false, int Deleted = 0, bool Resizing = false, int Resized = 0);
 
 sealed class AdminPage(string password, MediaLibrary library)
 {
@@ -83,12 +83,24 @@ sealed class AdminPage(string password, MediaLibrary library)
 			response.StatusCode = 401;
 			return;
 		}
-		if (post && route is "/admin/thumbnail" or "/admin/thumbnail/delete")
+		if (request.HttpMethod == "GET" && route == "/admin/thumbnail/download")
+		{
+			var image = library.Thumbnail(request.QueryString["path"]);
+			response.Headers["Content-Disposition"] = "attachment";
+			await WebFiles.SendAsync(response, image, "image/jpeg");
+			return;
+		}
+		if (post && route is "/admin/thumbnail" or "/admin/thumbnail/delete" or "/admin/thumbnail/upload")
 		{
 			string path = request.QueryString["path"];
 			if (string.IsNullOrWhiteSpace(path))
 			{
 				response.StatusCode = 400;
+				return;
+			}
+			if (route == "/admin/thumbnail/upload" && request.ContentLength64 is < 1 or > 16 * 1024 * 1024)
+			{
+				response.StatusCode = 413;
 				return;
 			}
 			Task single;
@@ -101,21 +113,36 @@ sealed class AdminPage(string password, MediaLibrary library)
 				}
 				worker = single = Task.Run(async () =>
 				{
-					var item = library.VideoItem(path);
-					if (route == "/admin/thumbnail/delete")
+					var item = library.ThumbnailItem(path);
+					if (route == "/admin/thumbnail/upload")
+					{
+						var data = new byte[request.ContentLength64];
+						await request.InputStream.ReadExactlyAsync(data);
+						await ThumbnailGenerator.SaveUploadAsync(item.Image, data, CanOverwrite(item));
+					}
+					else if (route == "/admin/thumbnail/delete")
 					{
 						if (!library.DeleteThumbnail(item)) throw new FileNotFoundException();
 					}
-					else await GenerateAsync(new ThumbnailGenerator(token), item, true);
+					else if (item.IsFolder) throw new ArgumentException("Expected a video.");
+					else await new ThumbnailGenerator(token).GenerateAsync(item, CanOverwrite(item));
 				});
 			}
-			await single;
-			response.StatusCode = 204;
+			try
+			{
+				await single;
+				response.StatusCode = 204;
+			}
+			catch (InvalidDataException) when (route == "/admin/thumbnail/upload")
+			{
+				response.StatusCode = 400;
+			}
 			return;
 		}
-		bool deleting = route == "/admin/thumbnails/delete";
-		bool folderOnly = route == "/admin/thumbnails/folder";
-		bool valid = post ? route == "/admin/thumbnails" || deleting || folderOnly
+		bool deleting = route is "/admin/thumbnails/delete" or "/admin/thumbnails/folder/delete";
+		bool folderOnly = route is "/admin/thumbnails/folder" or "/admin/thumbnails/folder/delete";
+		bool resizing = route == "/admin/thumbnails/resize";
+		bool valid = post ? route == "/admin/thumbnails" || deleting || folderOnly || resizing
 			: request.HttpMethod == "GET" && route == "/admin/thumbnails";
 		if (!valid)
 		{
@@ -143,8 +170,8 @@ sealed class AdminPage(string password, MediaLibrary library)
 				else
 				{
 					var generator = new ThumbnailGenerator(token);
-					status = new(generator.TmdbEnabled, Running: true, Deleting: deleting);
-					bool includeFolders = request.QueryString["folders"] == "true";
+					status = new(generator.TmdbEnabled, Running: true, Deleting: deleting, Resizing: resizing);
+					bool includeFolders = resizing || (folderOnly && deleting) || request.QueryString["folders"] == "true";
 					bool regenerate = folderOnly || request.QueryString["regenerate"] == "true";
 					worker = Task.Run(() => ScanAsync(generator, includeFolders, regenerate, folder));
 					response.StatusCode = 202;
@@ -154,12 +181,12 @@ sealed class AdminPage(string password, MediaLibrary library)
 		await WebFiles.JsonAsync(response, status ?? new(!string.IsNullOrWhiteSpace(token)), WebJson.Default.ScanStatus);
 	}
 
-	private Task<bool> GenerateAsync(ThumbnailGenerator generator, ScanItem item, bool regenerate)
+	private bool CanOverwrite(ScanItem item)
 	{
 		// Existing artwork must pass the same share and link checks as a thumbnail read.
-		bool overwrite = regenerate && File.Exists(item.Image);
-		if (overwrite) library.Resolve(item.Image);
-		return generator.GenerateAsync(item, overwrite);
+		if (!File.Exists(item.Image)) return false;
+		library.Resolve(item.Image);
+		return true;
 	}
 
 	private async Task ScanAsync(ThumbnailGenerator generator, bool includeFolders, bool regenerate, string folder)
@@ -173,9 +200,10 @@ sealed class AdminPage(string password, MediaLibrary library)
 		try
 		{
 			// Only one worker touches the drives, even if multiple requests start a scan.
-			foreach (var item in library.Scan(includeFolders, Report, folder))
+			bool existingOnly = status.Deleting || status.Resizing;
+			foreach (var item in library.Scan(includeFolders, Report, folder, existingOnly))
 			{
-				if (!status.Deleting && !regenerate && File.Exists(item.Image))
+				if (!existingOnly && !regenerate && File.Exists(item.Image))
 				{
 					status = status with { Existing = status.Existing + 1 };
 					continue;
@@ -188,7 +216,14 @@ sealed class AdminPage(string password, MediaLibrary library)
 						if (library.DeleteThumbnail(item)) status = status with { Deleted = status.Deleted + 1 };
 						continue;
 					}
-					bool fromTmdb = await GenerateAsync(generator, item, regenerate);
+					if (status.Resizing)
+					{
+						bool changed = await ThumbnailGenerator.ResizeAsync(library.Resolve(item.Image));
+						status = changed ? status with { Resized = status.Resized + 1 }
+							: status with { Existing = status.Existing + 1 };
+						continue;
+					}
+					bool fromTmdb = await generator.GenerateAsync(item, regenerate && CanOverwrite(item));
 					status = item.IsFolder ? status with { Folders = status.Folders + 1 }
 						: fromTmdb ? status with { Artwork = status.Artwork + 1 }
 						: status with { Frames = status.Frames + 1 };

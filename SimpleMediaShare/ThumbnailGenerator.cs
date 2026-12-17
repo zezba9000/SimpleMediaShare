@@ -8,6 +8,7 @@ namespace SimpleMediaShare;
 
 sealed class ThumbnailGenerator(string token, HttpClient client = null)
 {
+	private const int Width = 780, Height = 439;
 	private static readonly HttpClient DefaultClient = new()
 	{
 		Timeout = TimeSpan.FromSeconds(12),
@@ -34,32 +35,70 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 
 		byte[] jpeg = TmdbEnabled ? await FindArtworkAsync(item, metadata) : null;
 		bool fromTmdb = IsJpeg(jpeg);
-		if (!fromTmdb && item.IsFolder && item.Fallback == null)
-			throw new InvalidDataException("No cover available for this folder.");
-		if (!fromTmdb && !item.IsFolder)
+		if (!fromTmdb && item.IsFolder)
+		{
+			if (item.Fallback == null) throw new InvalidDataException("No cover available for this folder.");
+			jpeg = await EncodeImageAsync(item.Fallback);
+		}
+		else if (!fromTmdb)
 		{
 			if (metadata == null || !double.IsFinite(metadata.Duration) || metadata.Duration <= 0)
 				throw new InvalidDataException("FFprobe could not determine the video duration.");
 			string midpoint = (metadata.Duration / 2).ToString("0.######", CultureInfo.InvariantCulture);
-			jpeg = await RunAsync("ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
-				"-ss", midpoint, "-i", item.Path, "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=640:-2",
-				"-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1");
-			if (!IsJpeg(jpeg)) throw new InvalidDataException("FFmpeg returned no midpoint frame.");
+			jpeg = await EncodeAsync(["-ss", midpoint, "-i", item.Path, "-map", "0:V:0"]);
 		}
+		await PublishAsync(item.Image, jpeg, overwrite);
+		return fromTmdb;
+	}
 
+	public static async Task SaveUploadAsync(string path, byte[] data, bool overwrite)
+	{
+		if (!(data is [0xff, 0xd8, 0xff, ..] or [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, ..])
+			&& !(data.AsSpan().StartsWith("RIFF"u8) && data.Length >= 12 && data.AsSpan(8, 4).SequenceEqual("WEBP"u8)))
+			throw new InvalidDataException("Choose a JPEG, PNG or WebP image.");
+		await PublishAsync(path, await EncodeImageAsync("pipe:0", data), overwrite);
+	}
+
+	public static async Task<bool> ResizeAsync(string path)
+	{
+		byte[] output = await RunAsync("ffprobe", "-v", "error", "-protocol_whitelist", "file",
+			"-f", "image2pipe", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "json", path);
+		using var doc = JsonDocument.Parse(output);
+		var streams = doc.RootElement.GetProperty("streams");
+		if (streams.GetArrayLength() == 0) throw new InvalidDataException("Unreadable thumbnail.");
+		var image = streams[0];
+		if (Text(image, "codec_name") == "mjpeg" && image.GetProperty("width").GetInt32() == Width
+			&& image.GetProperty("height").GetInt32() == Height) return false;
+		await PublishAsync(path, await EncodeImageAsync(path), true);
+		return true;
+	}
+
+	private static Task<byte[]> EncodeImageAsync(string path, byte[] data = null) =>
+		EncodeAsync(["-xerror", "-max_pixels", "67108864", "-f", "image2pipe", "-i", path], data);
+
+	private static async Task<byte[]> EncodeAsync(string[] input, byte[] data = null)
+	{
+		byte[] jpeg = await RunAsync(data, "ffmpeg", ["-nostdin", "-v", "error",
+			"-protocol_whitelist", data == null ? "file" : "pipe", ..input,
+			"-frames:v", "1", "-vf", $"scale={Width}:{Height},setsar=1", "-map_metadata", "-1",
+			"-pix_fmt", "yuvj444p", "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "pipe:1"]);
+		if (!IsJpeg(jpeg)) throw new InvalidDataException("FFmpeg returned no thumbnail.");
+		return jpeg;
+	}
+
+	private static async Task PublishAsync(string path, byte[] jpeg, bool overwrite)
+	{
 		// Keep the previous image in place until the new JPEG is ready.
-		string temp = Path.Combine(Path.GetDirectoryName(item.Image), $".{Guid.NewGuid():N}.tmp");
+		string temp = Path.Combine(Path.GetDirectoryName(path), $".{Guid.NewGuid():N}.tmp");
 		try
 		{
-			if (!fromTmdb && item.IsFolder) File.Copy(item.Fallback, temp);
-			else await File.WriteAllBytesAsync(temp, jpeg);
-			File.Move(temp, item.Image, overwrite);
+			await File.WriteAllBytesAsync(temp, jpeg);
+			File.Move(temp, path, overwrite);
 		}
 		finally
 		{
 			File.Delete(temp);
 		}
-		return fromTmdb;
 	}
 
 	private static bool IsJpeg(byte[] data) => data is [0xff, 0xd8, 0xff, .., 0xff, 0xd9];
@@ -135,10 +174,10 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 		try
 		{
 			byte[] jpeg = await SearchAsync(query.Title, query.Year, query.Kind);
-			return IsJpeg(jpeg) ? jpeg : null;
+			return IsJpeg(jpeg) ? await EncodeImageAsync("pipe:0", jpeg) : null;
 		}
 		catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException
-			or JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+			or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or InvalidDataException)
 		{
 			Console.WriteLine($"TMDB: {e.Message}");
 			TmdbWarning = e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized }
@@ -177,12 +216,15 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 
 	private static string Normalize(string title) => Regex.Replace(title ?? "", @"[^\p{L}\p{N}]", "").ToLowerInvariant();
 
-	private static async Task<byte[]> RunAsync(string tool, params string[] arguments)
+	private static Task<byte[]> RunAsync(string tool, params string[] arguments) => RunAsync(null, tool, arguments);
+
+	private static async Task<byte[]> RunAsync(byte[] input, string tool, params string[] arguments)
 	{
 		string local = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
 		var start = new ProcessStartInfo(File.Exists(local) ? local : tool)
 		{
-			UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+			UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+			RedirectStandardInput = input != null
 		};
 		foreach (string argument in arguments) start.ArgumentList.Add(argument);
 		start.Environment.Remove("TMDB_READ_TOKEN");
@@ -200,7 +242,13 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 		try
 		{
 			var errors = process.StandardError.ReadToEndAsync(timeout.Token);
-			await process.StandardOutput.BaseStream.CopyToAsync(output, timeout.Token);
+			var read = process.StandardOutput.BaseStream.CopyToAsync(output, timeout.Token);
+			if (input != null)
+			{
+				using var stdin = process.StandardInput.BaseStream;
+				await stdin.WriteAsync(input, timeout.Token);
+			}
+			await read;
 			await process.WaitForExitAsync(timeout.Token);
 			string error = await errors;
 			if (process.ExitCode != 0)

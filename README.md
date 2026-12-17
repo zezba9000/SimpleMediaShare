@@ -40,11 +40,14 @@ Both scan options are off by default:
 * **Include folder covers** generates `folder.jpg` using a TMDB match for the folder name or artwork from a video or subfolder.
 * **Regenerate all thumbnails** replaces existing video JPGs, including custom artwork. It replaces folder covers only if **Include folder covers** is also checked.
 
-**Delete all thumbnails** permanently removes JPGs matching videos across all shares after confirmation. It also removes `folder.jpg` in folders containing videos (including in subfolders) if **Include folder covers** is checked. Both replacement and deletion affect custom artwork, not just generated images.
+All generated or uploaded thumbnails are saved as **780 × 439 JPEGs**, stretching the image to fit. **Check & resize all thumbnails** checks existing video thumbnails and `folder.jpg` covers across all shares, including folders without videos. It only rewrites mismatches, never generates missing images, and reports resized, already correct, and error counts.
 
-While **Admin signed in** appears in the header, the library also offers:
-* **Video:** Refresh or delete the thumbnail beside a video. Deletion asks for confirmation. The preview updates in place, and failed regeneration keeps the previous JPG.
-* **Folder:** Click the folder's refresh button to regenerate thumbnails in that folder and its subfolders only. The confirmation shows the selected path and lets you opt into replacing folder covers.
+**Delete all thumbnails** permanently removes JPGs matching videos across all shares after confirmation. It also removes `folder.jpg` covers if **Include folder covers** is checked. Both replacement and deletion affect custom artwork, not just generated images.
+
+While **Admin signed in** appears in the header, the library also offers these actions, each with confirmation:
+* **Videos and folders:** Choose a JPEG, PNG or WebP image (up to 16 MiB) to replace the thumbnail, or download the existing JPG unchanged.
+* **Video:** Regenerate or delete the thumbnail beside a video. The preview updates in place, and failed regeneration keeps the previous JPG.
+* **Folder:** Regenerate video thumbnails in that folder and its subfolders, optionally including folder covers. Delete just the folder’s cover, or explicitly include all video thumbnails and subfolder covers inside it.
 
 With TMDB enabled, the server tries the embedded movie or show title first. If the tags are missing, generic, or don't yield artwork, it searches again using the cleaned filename (including `S01E01` episodes) without carrying over the embedded year. Identical searches run only once. FFmpeg captures the midpoint frame only when no TMDB artwork is available.
 

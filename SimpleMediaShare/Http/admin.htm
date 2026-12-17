@@ -20,12 +20,13 @@
         <h1>Admin</h1>
         <section class="panel">
             <h2><svg><use href="/icons.svg#film"/></svg>Thumbnails</h2>
-            <p>Scan all shared folders and save a matching JPG beside each video. By default, only missing thumbnails are generated.</p>
+            <p>Thumbnails are saved as 780 × 439 JPGs. By default, only missing video thumbnails are generated.</p>
             <p id="source"></p>
             <label class="toggle"><input id="folders" type="checkbox" autocomplete="off">Include folder covers (folder.jpg)</label>
             <label class="toggle"><input id="regenerate" type="checkbox" autocomplete="off">Regenerate all thumbnails (replace existing JPGs)</label>
             <div class="scan-actions">
                 <button class="primary" id="start" disabled>Generate missing thumbnails</button>
+                <button class="button" id="resize" disabled>Check &amp; resize all thumbnails</button>
                 <button class="danger" id="delete" disabled>Delete all thumbnails</button>
             </div>
             <p id="status" role="status"></p>
@@ -33,7 +34,8 @@
                 <div class="generated"><dt>TMDB videos</dt><dd id="artwork"></dd></div>
                 <div class="generated"><dt>Video frames</dt><dd id="frames"></dd></div>
                 <div class="generated"><dt>Folder covers</dt><dd id="covers"></dd></div>
-                <div class="generated"><dt>Skipped</dt><dd id="existing"></dd></div>
+                <div hidden><dt>Resized</dt><dd id="resized"></dd></div>
+                <div><dt>Skipped</dt><dd id="existing"></dd></div>
                 <div hidden><dt>Deleted</dt><dd id="deleted"></dd></div>
                 <div><dt>Errors</dt><dd id="errors"></dd></div>
             </dl>

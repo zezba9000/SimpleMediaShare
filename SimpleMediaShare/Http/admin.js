@@ -19,12 +19,13 @@ async function signIn(event) {
 }
 
 async function refresh(action) {
-    const button = $("#start");
-    const remove = $("#delete");
     const folders = $("#folders");
     const regenerate = $("#regenerate");
     const deleting = action === "delete";
-    if (action) {
+    const resizing = action === "resize";
+    if (resizing) {
+        if (!confirm("Check all video thumbnails and folder.jpg covers across all shares? Images that don’t match will be stretched to 780 × 439 JPGs, including custom artwork. Matching JPGs are left alone.")) return;
+    } else if (action) {
         const scope = folders.checked ? "video thumbnails and folder.jpg covers" : "video thumbnails";
         const message = deleting
             ? `Permanently delete ${scope} across all shares? This includes custom JPGs and cannot be undone.`
@@ -33,11 +34,12 @@ async function refresh(action) {
                 : `Generate missing ${scope} across all shares? Existing JPGs will be kept.`;
         if (!confirm(folders.checked ? message : `${message}\n\nFolder covers (folder.jpg) will be left alone.`)) return;
     }
-    folders.disabled = regenerate.disabled = button.disabled = remove.disabled = true;
+    const controls = document.querySelectorAll(".admin input, .scan-actions button");
+    for (const control of controls) control.disabled = true;
     try {
         const options = new URLSearchParams({ folders: folders.checked });
-        if (!deleting && regenerate.checked) options.set("regenerate", "true");
-        const route = deleting ? "thumbnails/delete" : "thumbnails";
+        if (action === "generate" && regenerate.checked) options.set("regenerate", "true");
+        const route = deleting || resizing ? `thumbnails/${action}` : "thumbnails";
         const response = action ? await post(`${route}?${options}`) : await fetch("/admin/thumbnails");
         if (response.status === 401) return location.replace("/admin");
         if (!response.ok && response.status !== 409) throw new Error();
@@ -45,11 +47,15 @@ async function refresh(action) {
         $("#source").textContent = scan.tmdbEnabled
             ? "Search TMDB using embedded titles first, then video filenames. If neither finds artwork, use the middle frame. Folders use a TMDB name match or a cover from inside."
             : "TMDB is off. Videos use the middle frame and folders use a cover from inside. Set TMDB_READ_TOKEN on the server to enable artwork searches.";
-        const verb = scan.deleting ? "Deleting" : "Scanning";
-        const finished = scan.deleting ? "Deletion complete" : "Scan complete";
+        const verb = scan.resizing ? "Checking sizes" : scan.deleting ? "Deleting" : "Scanning";
+        const finished = scan.resizing ? "Size check complete" : scan.deleting ? "Deletion complete" : "Scan complete";
         $("#status").textContent = scan.running ? `${verb}… ${scan.current || ""}` : scan.finished ? finished : "";
         $("dl").hidden = !scan.running && !scan.finished;
-        for (const stat of document.querySelectorAll(".generated")) stat.hidden = scan.deleting;
+        for (const stat of document.querySelectorAll(".generated")) stat.hidden = scan.deleting || scan.resizing;
+        $("#resized").parentElement.hidden = !scan.resizing;
+        $("#resized").textContent = scan.resized;
+        $("#existing").parentElement.hidden = scan.deleting;
+        $("#existing").previousElementSibling.textContent = scan.resizing ? "Already correct" : "Skipped";
         $("#deleted").parentElement.hidden = !scan.deleting;
         $("#deleted").textContent = scan.deleted;
         $("#artwork").textContent = scan.artwork;
@@ -59,7 +65,7 @@ async function refresh(action) {
         $("#errors").textContent = scan.errors;
         error.textContent = [scan.warning, scan.lastError].filter(Boolean).join(" ");
         if (response.status === 409 && !scan.running) error.textContent = "A thumbnail is being updated. Try again shortly.";
-        folders.disabled = regenerate.disabled = button.disabled = remove.disabled = scan.running;
+        for (const control of controls) control.disabled = scan.running;
         if (scan.running) setTimeout(refresh, 1000);
     } catch {
         error.textContent = "Could not read scan progress. Reload to reconnect.";
@@ -85,6 +91,7 @@ if ($("#login")) {
         $("#start").textContent = event.target.checked ? "Regenerate all thumbnails" : "Generate missing thumbnails";
     });
     $("#start").addEventListener("click", () => refresh("generate"));
+    $("#resize").addEventListener("click", () => refresh("resize"));
     $("#delete").addEventListener("click", () => refresh("delete"));
     refresh();
 }
