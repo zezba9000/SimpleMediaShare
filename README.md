@@ -6,10 +6,10 @@ Simple HTTP server designed around sharing Video or Audio to VLC compatible devi
 * Browse to `http://localhost:8085/` on the server. Select a folder and use **Copy link** to open a network stream in VLC. Turn off **Use remote IP links** to use the address in your browser instead.
 
 ## Other options
-* Password protection: ```--Pass=abc123```
-* Enable the separate admin page: `--admin-pass=<password>` or `--admin-pass <password>`. Without it, `/admin` is disabled.
-* Open NAT/UPnP on router for quick share: ```--OpenNAT``` (NOTE: manual port forwarding can be faster on routers)
-* Use a custom port: ```--Port=1234``` (default is 8085)
+* Password protection: `--pass <password>`
+* Enable the separate admin page: `--admin-pass <password>`. Without it, `/admin` is disabled.
+* Open NAT/UPnP on router for quick share: `--open-nat` (NOTE: manual port forwarding can be faster on routers)
+* Use a custom port: `--port 1234` (default is 8085)
 
 ## Thumbnails
 Place a JPEG next to a video with the same base name, or put `folder.jpg` **inside** a folder (including a shared root). Refresh the library to see changes. These files are used as artwork instead of separate downloads. Missing or unreadable artwork falls back to an icon.
@@ -30,7 +30,7 @@ Shows/
 
    ```powershell
    $env:TMDB_READ_TOKEN = '<your TMDB read access token>'
-   .\VLCVideoShare.exe 'D:\Movies' 'D:\Shows' --Pass='<share password>' --admin-pass='<separate admin password>'
+   .\VLCVideoShare.exe 'D:\Movies' 'D:\Shows' --pass '<share password>' --admin-pass '<separate admin password>'
    ```
 
 4. Open `http://localhost:8085/admin`, sign in and click **Generate missing thumbnails**. The scan runs one item at a time across all shares, including subfolders, and never replaces existing JPGs. You can leave the page and return to see progress.

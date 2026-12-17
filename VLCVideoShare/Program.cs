@@ -40,23 +40,38 @@ namespace VLCVideoShare
 			for (int i = 0; i < args.Length; i++)
 			{
 				string arg = args[i];
-				if (arg == "--OpenNAT") openNAT = true;
-				else if (arg.StartsWith("--Port="))
+				if (arg == "--open-nat")
 				{
-					if (int.TryParse(arg[7..], out int portOverride)) port = portOverride;
-					else Console.WriteLine("Invalid port");
+					openNAT = true;
+					continue;
 				}
-				else if (arg.StartsWith("--Pass=")) password = arg[7..];
-				else if (arg == "--admin-pass" || arg.StartsWith("--admin-pass="))
+				if (!arg.StartsWith("--"))
 				{
-					adminPass = arg == "--admin-pass" ? args.ElementAtOrDefault(++i) : arg[13..];
-					if (string.IsNullOrWhiteSpace(adminPass) || adminPass.StartsWith("--"))
-					{
-						Console.WriteLine("Expected a password for --admin-pass");
-						return;
-					}
+					sharePaths.Add(arg);
+					continue;
 				}
-				else sharePaths.Add(arg);
+				if (arg is not ("--port" or "--pass" or "--admin-pass"))
+				{
+					Console.Error.WriteLine("Unknown option. Use --open-nat, --port <number>, --pass <password> or --admin-pass <password>.");
+					Environment.ExitCode = 1;
+					return;
+				}
+
+				string value = args.ElementAtOrDefault(++i);
+				if (string.IsNullOrWhiteSpace(value) || value.StartsWith("--"))
+				{
+					Console.Error.WriteLine($"Expected a value after {arg}.");
+					Environment.ExitCode = 1;
+					return;
+				}
+				if (arg == "--pass") password = value;
+				else if (arg == "--admin-pass") adminPass = value;
+				else if (!int.TryParse(value, out port) || port is < 1 or > 65535)
+				{
+					Console.Error.WriteLine("Expected a port between 1 and 65535.");
+					Environment.ExitCode = 1;
+					return;
+				}
 			}
 
 			if (sharePaths.Count == 0)
