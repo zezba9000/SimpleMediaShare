@@ -1,3 +1,5 @@
+import "/session.js";
+
 const $ = selector => document.querySelector(selector);
 const error = $(".error");
 
@@ -16,30 +18,48 @@ async function signIn(event) {
     }
 }
 
-async function refresh(start = false) {
+async function refresh(action) {
     const button = $("#start");
+    const remove = $("#delete");
     const folders = $("#folders");
     const regenerate = $("#regenerate");
-    folders.disabled = regenerate.disabled = button.disabled = true;
+    const deleting = action === "delete";
+    if (action) {
+        const scope = folders.checked ? "video thumbnails and folder.jpg covers" : "video thumbnails";
+        const message = deleting
+            ? `Permanently delete ${scope} across all shares? This includes custom JPGs and cannot be undone.`
+            : regenerate.checked
+                ? `Regenerate ${scope} across all shares? Existing JPGs, including custom artwork, will be replaced.`
+                : `Generate missing ${scope} across all shares? Existing JPGs will be kept.`;
+        if (!confirm(folders.checked ? message : `${message}\n\nFolder covers (folder.jpg) will be left alone.`)) return;
+    }
+    folders.disabled = regenerate.disabled = button.disabled = remove.disabled = true;
     try {
-        const options = new URLSearchParams({ folders: folders.checked, regenerate: regenerate.checked });
-        const response = start ? await post(`thumbnails?${options}`) : await fetch("/admin/thumbnails");
+        const options = new URLSearchParams({ folders: folders.checked });
+        if (!deleting && regenerate.checked) options.set("regenerate", "true");
+        const route = deleting ? "thumbnails/delete" : "thumbnails";
+        const response = action ? await post(`${route}?${options}`) : await fetch("/admin/thumbnails");
         if (response.status === 401) return location.replace("/admin");
         if (!response.ok && response.status !== 409) throw new Error();
         const scan = await response.json();
         $("#source").textContent = scan.tmdbEnabled
             ? "Search TMDB using embedded titles first, then video filenames. If neither finds artwork, use the middle frame. Folders use a TMDB name match or a cover from inside."
             : "TMDB is off. Videos use the middle frame and folders use a cover from inside. Set TMDB_READ_TOKEN on the server to enable artwork searches.";
-        $("#status").textContent = scan.running ? `Scanning… ${scan.current || ""}` : scan.finished ? "Scan complete" : "";
+        const verb = scan.deleting ? "Deleting" : "Scanning";
+        const finished = scan.deleting ? "Deletion complete" : "Scan complete";
+        $("#status").textContent = scan.running ? `${verb}… ${scan.current || ""}` : scan.finished ? finished : "";
         $("dl").hidden = !scan.running && !scan.finished;
+        for (const stat of document.querySelectorAll(".generated")) stat.hidden = scan.deleting;
+        $("#deleted").parentElement.hidden = !scan.deleting;
+        $("#deleted").textContent = scan.deleted;
         $("#artwork").textContent = scan.artwork;
         $("#frames").textContent = scan.frames;
         $("#covers").textContent = scan.folders;
         $("#existing").textContent = scan.existing;
         $("#errors").textContent = scan.errors;
         error.textContent = [scan.warning, scan.lastError].filter(Boolean).join(" ");
-        if (response.status === 409 && !scan.running) error.textContent = "A thumbnail is being generated. Try again shortly.";
-        folders.disabled = regenerate.disabled = button.disabled = scan.running;
+        if (response.status === 409 && !scan.running) error.textContent = "A thumbnail is being updated. Try again shortly.";
+        folders.disabled = regenerate.disabled = button.disabled = remove.disabled = scan.running;
         if (scan.running) setTimeout(refresh, 1000);
     } catch {
         error.textContent = "Could not read scan progress. Reload to reconnect.";
@@ -64,6 +84,7 @@ if ($("#login")) {
     $("#regenerate").addEventListener("change", event => {
         $("#start").textContent = event.target.checked ? "Regenerate all thumbnails" : "Generate missing thumbnails";
     });
-    $("#start").addEventListener("click", () => refresh(true));
+    $("#start").addEventListener("click", () => refresh("generate"));
+    $("#delete").addEventListener("click", () => refresh("delete"));
     refresh();
 }

@@ -224,8 +224,10 @@ namespace SimpleMediaShare
 					string thumbnail = request.QueryString["thumbnail"];
 					if (route == "/admin" || route.StartsWith("/admin/"))
 					{
-						if (admin == null) response.StatusCode = 404;
-						else await admin.HandleAsync(context);
+						if (admin != null) await admin.HandleAsync(context);
+						else if (route == "/admin/session" && request.HttpMethod == "GET")
+							await WebFiles.JsonAsync(response, false, WebJson.Default.Boolean);
+						else response.StatusCode = 404;
 						return;
 					}
 					if (download == null && folder == null && thumbnail == null)

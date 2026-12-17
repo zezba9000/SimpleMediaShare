@@ -6,7 +6,7 @@ namespace SimpleMediaShare;
 
 record ScanStatus(bool TmdbEnabled, bool Running = false, int Existing = 0, int Artwork = 0, int Folders = 0,
 	int Frames = 0, int Errors = 0, string Current = null, string LastError = null, bool Finished = false,
-	string Warning = null);
+	string Warning = null, bool Deleting = false, int Deleted = 0);
 
 sealed class AdminPage(string password, MediaLibrary library)
 {
@@ -83,7 +83,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 			response.StatusCode = 401;
 			return;
 		}
-		if (post && route == "/admin/thumbnail")
+		if (post && route is "/admin/thumbnail" or "/admin/thumbnail/delete")
 		{
 			string path = request.QueryString["path"];
 			if (string.IsNullOrWhiteSpace(path))
@@ -99,13 +99,25 @@ sealed class AdminPage(string password, MediaLibrary library)
 					response.StatusCode = 409;
 					return;
 				}
-				worker = single = Task.Run(() => GenerateAsync(new ThumbnailGenerator(token), library.VideoItem(path), true));
+				worker = single = Task.Run(async () =>
+				{
+					var item = library.VideoItem(path);
+					if (route == "/admin/thumbnail/delete")
+					{
+						if (!library.DeleteThumbnail(item)) throw new FileNotFoundException();
+					}
+					else await GenerateAsync(new ThumbnailGenerator(token), item, true);
+				});
 			}
 			await single;
 			response.StatusCode = 204;
 			return;
 		}
-		if (route != "/admin/thumbnails" || (!post && request.HttpMethod != "GET"))
+		bool deleting = route == "/admin/thumbnails/delete";
+		bool folderOnly = route == "/admin/thumbnails/folder";
+		bool valid = post ? route == "/admin/thumbnails" || deleting || folderOnly
+			: request.HttpMethod == "GET" && route == "/admin/thumbnails";
+		if (!valid)
 		{
 			response.StatusCode = 404;
 			return;
@@ -113,16 +125,28 @@ sealed class AdminPage(string password, MediaLibrary library)
 
 		if (post)
 		{
+			string folder = null;
+			if (folderOnly)
+			{
+				string path = request.QueryString["path"];
+				if (string.IsNullOrWhiteSpace(path))
+				{
+					response.StatusCode = 400;
+					return;
+				}
+				folder = await Task.Run(() => library.Resolve(path));
+				if (!Directory.Exists(folder)) throw new DirectoryNotFoundException();
+			}
 			lock (gate)
 			{
 				if (!worker.IsCompleted) response.StatusCode = 409;
 				else
 				{
 					var generator = new ThumbnailGenerator(token);
-					status = new(generator.TmdbEnabled, Running: true);
+					status = new(generator.TmdbEnabled, Running: true, Deleting: deleting);
 					bool includeFolders = request.QueryString["folders"] == "true";
-					bool regenerate = request.QueryString["regenerate"] == "true";
-					worker = Task.Run(() => ScanAsync(generator, includeFolders, regenerate));
+					bool regenerate = folderOnly || request.QueryString["regenerate"] == "true";
+					worker = Task.Run(() => ScanAsync(generator, includeFolders, regenerate, folder));
 					response.StatusCode = 202;
 				}
 			}
@@ -138,7 +162,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 		return generator.GenerateAsync(item, overwrite);
 	}
 
-	private async Task ScanAsync(ThumbnailGenerator generator, bool includeFolders, bool regenerate)
+	private async Task ScanAsync(ThumbnailGenerator generator, bool includeFolders, bool regenerate, string folder)
 	{
 		void Report(string message)
 		{
@@ -149,9 +173,9 @@ sealed class AdminPage(string password, MediaLibrary library)
 		try
 		{
 			// Only one worker touches the drives, even if multiple requests start a scan.
-			foreach (var item in library.Scan(includeFolders, Report))
+			foreach (var item in library.Scan(includeFolders, Report, folder))
 			{
-				if (!regenerate && File.Exists(item.Image))
+				if (!status.Deleting && !regenerate && File.Exists(item.Image))
 				{
 					status = status with { Existing = status.Existing + 1 };
 					continue;
@@ -159,6 +183,11 @@ sealed class AdminPage(string password, MediaLibrary library)
 				status = status with { Current = Path.GetFileName(item.Path), Warning = generator.TmdbWarning };
 				try
 				{
+					if (status.Deleting)
+					{
+						if (library.DeleteThumbnail(item)) status = status with { Deleted = status.Deleted + 1 };
+						continue;
+					}
 					bool fromTmdb = await GenerateAsync(generator, item, regenerate);
 					status = item.IsFolder ? status with { Folders = status.Folders + 1 }
 						: fromTmdb ? status with { Artwork = status.Artwork + 1 }

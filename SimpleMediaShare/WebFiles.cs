@@ -19,7 +19,7 @@ static class WebFiles
 		string type = name switch
 		{
 			"index.htm" or "play_video.htm" => "text/html; charset=utf-8",
-			"library.js" or "admin.js" => "text/javascript; charset=utf-8",
+			"library.js" or "admin.js" or "session.js" => "text/javascript; charset=utf-8",
 			"style.css" => "text/css; charset=utf-8",
 			"icons.svg" => "image/svg+xml",
 			"favicon.ico" => "image/x-icon",

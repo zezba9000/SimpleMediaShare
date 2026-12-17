@@ -1,3 +1,5 @@
+import { setAdminSession } from "/session.js";
+
 const $ = selector => document.querySelector(selector);
 const page = new URL(location.href);
 const folder = page.searchParams.get("path") || "$root$";
@@ -17,8 +19,9 @@ function folderUrl(path) {
 }
 
 function preview(row, item) {
-    if (!item.hasThumbnail) return;
     const container = row.querySelector(".preview");
+    container.querySelector("img")?.remove();
+    if (!item.hasThumbnail) return;
     const image = new Image();
     image.alt = "";
     image.loading = "lazy";
@@ -26,39 +29,68 @@ function preview(row, item) {
     const params = { thumbnail: item.path, pass: password };
     if (item.revision) params.v = item.revision;
     image.src = url(params);
-    container.querySelector("img")?.remove();
     container.append(image);
 }
 
-async function refreshAdmin() {
-    if ($("#admin").hidden) return;
+async function thumbnailRequest(route, params) {
+    const response = await fetch(`/admin/${route}?${new URLSearchParams(params)}`, {
+        method: "POST", headers: { "X-SimpleMediaShare-Admin": "1" }
+    });
+    if (response.status === 401) {
+        setAdminSession(false);
+        return notify("Sign in to Admin again.");
+    }
+    if (response.status === 409) return notify("Thumbnails are being updated. Try again shortly.");
+    if (!response.ok) throw new Error();
+    return response;
+}
+
+async function updateThumbnail(row, item, deleting) {
+    if (deleting && !confirm(`Permanently delete the thumbnail JPG for “${item.name}”? This cannot be undone.`)) return;
+    const regenerate = row.querySelector(".regenerate");
+    const remove = row.querySelector(".delete-thumbnail");
+    regenerate.disabled = remove.disabled = true;
     try {
-        const response = await fetch("/admin/session");
-        $("#files").classList.toggle("can-regenerate", response.ok && await response.json());
+        const route = deleting ? "thumbnail/delete" : "thumbnail";
+        if (!await thumbnailRequest(route, { path: item.path })) return;
+        item.hasThumbnail = !deleting;
+        item.revision = Date.now();
+        remove.hidden = deleting;
+        preview(row, item);
+        notify(deleting ? "Thumbnail deleted" : "Thumbnail regenerated");
     } catch {
-        $("#files").classList.remove("can-regenerate");
+        notify(deleting ? "Could not delete thumbnail." : "Could not regenerate thumbnail.");
+    } finally {
+        regenerate.disabled = remove.disabled = false;
     }
 }
 
-async function regenerateThumbnail(row, item, button) {
+async function regenerateFolder(row, item, folders) {
+    const button = row.querySelector(".regenerate");
     button.disabled = true;
     try {
-        const query = new URLSearchParams({ path: item.path });
-        const response = await fetch(`/admin/thumbnail?${query}`, {
-            method: "POST", headers: { "X-SimpleMediaShare-Admin": "1" }
-        });
-        if (response.status === 401) {
-            $("#files").classList.remove("can-regenerate");
-            return notify("Sign in to Admin again.");
+        const response = await thumbnailRequest("thumbnails/folder", { path: item.path, folders });
+        if (!response) return;
+        let scan = await response.json();
+        if (scan.running) notify("Updating thumbnails. See Admin for progress.");
+        while (scan.running) {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const progress = await fetch("/admin/thumbnails");
+            if (progress.status === 401) {
+                setAdminSession(false);
+                return notify("Sign in to Admin again.");
+            }
+            if (!progress.ok) throw new Error();
+            scan = await progress.json();
         }
-        if (response.status === 409) return notify("Thumbnail generation is busy. Try again shortly.");
-        if (!response.ok) throw new Error();
-        item.hasThumbnail = true;
-        item.revision = Date.now();
-        preview(row, item);
-        notify("Thumbnail regenerated");
+        if (folders) {
+            item.hasThumbnail = true;
+            item.revision = Date.now();
+            preview(row, item);
+        }
+        notify(scan.errors ? "Finished with errors. See Admin for details." : `Updated ${scan.frames + scan.artwork + scan.folders} thumbnails.`);
     } catch {
-        notify("Could not regenerate thumbnail.");
+        notify("Could not update folder thumbnails. Check Admin for progress.");
     } finally {
         button.disabled = false;
     }
@@ -67,7 +99,18 @@ async function regenerateThumbnail(row, item, button) {
 function folderRow(item) {
     const row = $("#folder").content.firstElementChild.cloneNode(true);
     row.querySelector(".name").textContent = item.name;
-    row.href = folderUrl(item.path);
+    row.querySelector(".folder-link").href = folderUrl(item.path);
+    const button = row.querySelector(".regenerate");
+    button.setAttribute("aria-label", `Regenerate thumbnails in ${item.name} and subfolders`);
+    button.addEventListener("click", () => {
+        const dialog = $("#folder-confirm");
+        $("#folder-path").textContent = item.path;
+        $("#folder-covers").checked = false;
+        dialog.querySelector("form").onsubmit = event => {
+            if (event.submitter?.value === "regenerate") regenerateFolder(row, item, $("#folder-covers").checked);
+        };
+        dialog.showModal();
+    });
     preview(row, item);
     return row;
 }
@@ -128,12 +171,16 @@ function fileRow(item, origin, allowDownloads) {
     const extension = item.name.includes(".") ? item.name.split(".").pop().toUpperCase() : "";
     row.querySelector(".name").textContent = item.name;
     row.querySelector(".details").textContent = [extension, formatSize(item.size)].filter(Boolean).join("  ·  ");
-    const regenerate = row.querySelector(".regenerate");
     if (item.video) {
+        const regenerate = row.querySelector(".regenerate");
+        const remove = row.querySelector(".delete-thumbnail");
         regenerate.setAttribute("aria-label", `Regenerate thumbnail for ${item.name}`);
-        regenerate.addEventListener("click", () => regenerateThumbnail(row, item, regenerate));
+        regenerate.addEventListener("click", () => updateThumbnail(row, item, false));
+        remove.hidden = !item.hasThumbnail;
+        remove.setAttribute("aria-label", `Delete thumbnail for ${item.name}`);
+        remove.addEventListener("click", () => updateThumbnail(row, item, true));
     } else {
-        regenerate.remove();
+        row.querySelector(".thumbnail-actions").remove();
         row.querySelector("use").setAttribute("href", "/icons.svg#file");
     }
     preview(row, item);
@@ -179,7 +226,6 @@ function filterItems() {
 function render(listing) {
     const { folders, files, breadcrumbs, externalAddress } = listing;
     $("#admin").hidden = !listing.adminEnabled;
-    refreshAdmin();
     $("#logout").hidden = !password;
     const title = breadcrumbs.at(-1)?.name || "Library";
     $("#title").textContent = title;
@@ -248,9 +294,6 @@ window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
     if (password !== (sessionStorage.getItem("sharePassword") ?? "")) location.reload();
     else if (!$("#admin").hidden) load();
-});
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshAdmin();
 });
 $("#filter").addEventListener("input", filterItems);
 if (page.searchParams.has("pass")) {

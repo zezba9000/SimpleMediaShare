@@ -7,10 +7,11 @@
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/admin.js"></script>
 </head>
-<body>
+<body class="admin-signed-in">
     <header>
         <div class="wrap bar">
             <a class="brand" href="/"><svg><use href="/icons.svg#logo"/></svg>Simple Media Share</a>
+            <span class="admin-session">Admin signed in</span>
             <a href="/">Library</a>
             <button class="quiet" id="logout">Sign out</button>
         </div>
@@ -23,13 +24,17 @@
             <p id="source"></p>
             <label class="toggle"><input id="folders" type="checkbox" autocomplete="off">Include folder covers (folder.jpg)</label>
             <label class="toggle"><input id="regenerate" type="checkbox" autocomplete="off">Regenerate all thumbnails (replace existing JPGs)</label>
-            <button class="primary" id="start" disabled>Generate missing thumbnails</button>
+            <div class="scan-actions">
+                <button class="primary" id="start" disabled>Generate missing thumbnails</button>
+                <button class="danger" id="delete" disabled>Delete all thumbnails</button>
+            </div>
             <p id="status" role="status"></p>
             <dl hidden>
-                <div><dt>TMDB videos</dt><dd id="artwork"></dd></div>
-                <div><dt>Video frames</dt><dd id="frames"></dd></div>
-                <div><dt>Folder covers</dt><dd id="covers"></dd></div>
-                <div><dt>Skipped</dt><dd id="existing"></dd></div>
+                <div class="generated"><dt>TMDB videos</dt><dd id="artwork"></dd></div>
+                <div class="generated"><dt>Video frames</dt><dd id="frames"></dd></div>
+                <div class="generated"><dt>Folder covers</dt><dd id="covers"></dd></div>
+                <div class="generated"><dt>Skipped</dt><dd id="existing"></dd></div>
+                <div hidden><dt>Deleted</dt><dd id="deleted"></dd></div>
                 <div><dt>Errors</dt><dd id="errors"></dd></div>
             </dl>
             <p class="error" role="alert"></p>

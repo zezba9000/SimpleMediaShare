@@ -50,6 +50,15 @@ sealed class MediaLibrary
 
 	private static string FolderImage(string path) => Path.Combine(path, "folder.jpg");
 
+	public bool DeleteThumbnail(ScanItem item)
+	{
+		// A video named "folder.mp4" must not bypass the folder cover opt-in.
+		if (!item.IsFolder && PathComparer.Equals(Path.GetFileName(item.Image), "folder.jpg")) return false;
+		if (!File.Exists(item.Image)) return false;
+		File.Delete(Resolve(item.Image));
+		return true;
+	}
+
 	public ScanItem VideoItem(string path)
 	{
 		path = Resolve(path);
@@ -106,10 +115,10 @@ sealed class MediaLibrary
 		return listing;
 	}
 
-	public IEnumerable<ScanItem> Scan(bool includeFolders, Action<string> onError)
+	public IEnumerable<ScanItem> Scan(bool includeFolders, Action<string> onError, string folder = null)
 	{
 		var visited = new HashSet<string>(PathComparer);
-		return roots.SelectMany(Visit);
+		return folder == null ? roots.SelectMany(Visit) : Visit(folder);
 
 		IEnumerable<ScanItem> Visit(string path)
 		{
@@ -145,6 +154,7 @@ sealed class MediaLibrary
 				{
 					containsVideos = true;
 					image = Path.ChangeExtension(entry.FullName, ".jpg");
+					if (!includeFolders && PathComparer.Equals(Path.GetFileName(image), "folder.jpg")) continue;
 					yield return new(entry.FullName, image);
 				}
 				else continue;
