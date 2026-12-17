@@ -8,6 +8,7 @@ namespace SimpleMediaShare;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Listing))]
 [JsonSerializable(typeof(ScanStatus))]
+[JsonSerializable(typeof(NameRepairStatus))]
 [JsonSerializable(typeof(bool))]
 partial class WebJson : JsonSerializerContext;
 

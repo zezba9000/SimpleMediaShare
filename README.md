@@ -55,6 +55,13 @@ Use a trusted network or HTTPS reverse proxy: plain HTTP is unencrypted, and str
 
 This product uses the [TMDB](https://www.themoviedb.org/) API but is not endorsed or certified by TMDB.
 
+## Windows filename compatibility
+In **Admin → Fix Windows filenames**, confirm to rename incompatible files and folders on disk inside all shares. The server replaces invalid characters (including `:` and control characters) with `_`, trims trailing dots and spaces, prefixes reserved device names such as `NUL` with `_`, and adds numbered suffixes to avoid case-insensitive conflicts. It skips hidden entries and links, and never renames configured share roots or their ancestors.
+
+Back up important files first. Existing links and playlists may stop working after a rename. The Admin page shows counts and the last change or error; the server console logs each change and error. Refresh the library afterward.
+
+For names written by Linux, running the server on Linux with the drive mounted is the most reliable option. Windows can sometimes rename an otherwise inaccessible entry using its short (8.3) name. If Windows cannot enumerate or open the entry, run the repair from Linux. An incompatible name alone does not indicate NTFS corruption, and this action does not run a disk repair.
+
 ## Firewall (Allow port on different OSes)
 * Windows:
     * Add access rule: ```netsh http add urlacl url=http://+:8085/ user=Everyone```

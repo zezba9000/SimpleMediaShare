@@ -41,6 +41,22 @@
             </dl>
             <p class="error" role="alert"></p>
         </section>
+        <section class="panel">
+            <h2><svg><use href="/icons.svg#folder"/></svg>Windows filenames</h2>
+            <p>Rename files and folders inside all shares so Windows can open them. Replace invalid characters such as <code>:</code> with underscores, remove trailing spaces and dots, and fix reserved names like <code>CON</code>.</p>
+            <p>Conflicts get a numbered suffix. Existing files are never overwritten. Links and playlists using old paths will need updating.</p>
+            <div class="scan-actions">
+                <button class="button" id="repair" disabled>Fix Windows filenames</button>
+            </div>
+            <p id="repair-status" role="status"></p>
+            <dl id="repair-counts" hidden>
+                <div><dt>Files renamed</dt><dd id="renamed-files"></dd></div>
+                <div><dt>Folders renamed</dt><dd id="renamed-folders"></dd></div>
+                <div><dt>Errors</dt><dd id="repair-errors"></dd></div>
+            </dl>
+            <p id="last-rename" hidden></p>
+            <p class="error" id="repair-error" role="alert"></p>
+        </section>
         <footer>This product uses the <a href="https://www.themoviedb.org/">TMDB</a> API but is not endorsed or certified by TMDB.</footer>
     </main>
 </body>

@@ -6,7 +6,7 @@ record MediaFile(string Name, string Path, long Size, bool Video, bool HasThumbn
 record Listing(string ExternalAddress, bool AdminEnabled, bool AllowDownloads, List<Folder> Breadcrumbs,
 	List<Folder> Folders, List<MediaFile> Files);
 
-sealed class MediaLibrary
+sealed partial class MediaLibrary
 {
 	private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
 	{

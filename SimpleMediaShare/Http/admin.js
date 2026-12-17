@@ -18,12 +18,27 @@ async function signIn(event) {
     }
 }
 
+function showRepair(repair) {
+    $("#repair-status").textContent = repair.running ? `Checking names… ${repair.current || ""}`
+        : repair.finished ? "Filename check complete" : "";
+    $("#repair-counts").hidden = !repair.running && !repair.finished;
+    $("#renamed-files").textContent = repair.files;
+    $("#renamed-folders").textContent = repair.folders;
+    $("#repair-errors").textContent = repair.errors;
+    $("#last-rename").hidden = !repair.lastRename;
+    $("#last-rename").textContent = `Last rename: ${repair.lastRename}`;
+    $("#repair-error").textContent = repair.lastError ? `${repair.lastError} See the server log for details.` : "";
+}
+
 async function refresh(action) {
     const folders = $("#folders");
     const regenerate = $("#regenerate");
     const deleting = action === "delete";
     const resizing = action === "resize";
-    if (resizing) {
+    const repairing = action === "repair";
+    if (repairing) {
+        if (!confirm("Rename Windows-incompatible files and folders in all shares, including subfolders? This changes real names on disk and may break existing links and playlists. There is no automatic undo.")) return;
+    } else if (resizing) {
         if (!confirm("Check all video thumbnails and folder.jpg covers across all shares? Images that don’t match will be stretched to 195 × 109 JPGs, including custom artwork. Matching JPGs are left alone.")) return;
     } else if (action) {
         const scope = folders.checked ? "video thumbnails and folder.jpg covers" : "video thumbnails";
@@ -40,10 +55,14 @@ async function refresh(action) {
         const options = new URLSearchParams({ folders: folders.checked });
         if (action === "generate" && regenerate.checked) options.set("regenerate", "true");
         const route = deleting || resizing ? `thumbnails/${action}` : "thumbnails";
-        const response = action ? await post(`${route}?${options}`) : await fetch("/admin/thumbnails");
-        if (response.status === 401) return location.replace("/admin");
-        if (!response.ok && response.status !== 409) throw new Error();
-        const scan = await response.json();
+        const responses = await Promise.all([
+            action && !repairing ? post(`${route}?${options}`) : fetch("/admin/thumbnails"),
+            repairing ? post("filenames?confirm=true") : fetch("/admin/filenames")
+        ]);
+        if (responses.some(response => response.status === 401)) return location.replace("/admin");
+        if (responses.some(response => !response.ok && response.status !== 409)) throw new Error();
+        const [scan, repair] = await Promise.all(responses.map(response => response.json()));
+        showRepair(repair);
         $("#source").textContent = scan.tmdbEnabled
             ? "Search TMDB using embedded titles first, then video filenames. If neither finds artwork, use the middle frame. Folders use a TMDB name match or a cover from inside."
             : "TMDB is off. Videos use the middle frame and folders use a cover from inside. Set TMDB_READ_TOKEN on the server to enable artwork searches.";
@@ -64,9 +83,13 @@ async function refresh(action) {
         $("#existing").textContent = scan.existing;
         $("#errors").textContent = scan.errors;
         error.textContent = [scan.warning, scan.lastError].filter(Boolean).join(" ");
-        if (response.status === 409 && !scan.running) error.textContent = "A thumbnail is being updated. Try again shortly.";
-        for (const control of controls) control.disabled = scan.running;
-        if (scan.running) setTimeout(refresh, 1000);
+        const running = scan.running || repair.running;
+        if (responses.some(response => response.status === 409)) {
+            const target = repairing ? $("#repair-error") : error;
+            target.textContent = "Another operation is in progress. Try again when it finishes.";
+        }
+        for (const control of controls) control.disabled = running;
+        if (running) setTimeout(refresh, 1000);
     } catch {
         error.textContent = "Could not read scan progress. Reload to reconnect.";
     }
@@ -93,5 +116,6 @@ if ($("#login")) {
     $("#start").addEventListener("click", () => refresh("generate"));
     $("#resize").addEventListener("click", () => refresh("resize"));
     $("#delete").addEventListener("click", () => refresh("delete"));
+    $("#repair").addEventListener("click", () => refresh("repair"));
     refresh();
 }

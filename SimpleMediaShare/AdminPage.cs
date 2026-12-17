@@ -16,6 +16,7 @@ sealed class AdminPage(string password, MediaLibrary library)
 	private DateTime expires;
 	private readonly string token = Environment.GetEnvironmentVariable("TMDB_READ_TOKEN");
 	private volatile ScanStatus status;
+	private volatile NameRepairStatus repair = new();
 	private Task worker = Task.CompletedTask;
 
 	public async Task HandleAsync(HttpListenerContext context)
@@ -81,6 +82,29 @@ sealed class AdminPage(string password, MediaLibrary library)
 		if (!authenticated)
 		{
 			response.StatusCode = 401;
+			return;
+		}
+		if (route == "/admin/filenames" && (post || request.HttpMethod == "GET"))
+		{
+			if (post)
+			{
+				if (request.QueryString["confirm"] != "true")
+				{
+					response.StatusCode = 400;
+					return;
+				}
+				lock (gate)
+				{
+					if (!worker.IsCompleted) response.StatusCode = 409;
+					else
+					{
+						repair = new(Running: true);
+						worker = Task.Run(() => library.RepairFileNames(progress => repair = progress));
+						response.StatusCode = 202;
+					}
+				}
+			}
+			await WebFiles.JsonAsync(response, repair, WebJson.Default.NameRepairStatus);
 			return;
 		}
 		if (request.HttpMethod == "GET" && route == "/admin/thumbnail/download")
