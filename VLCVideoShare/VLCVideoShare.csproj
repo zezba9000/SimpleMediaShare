@@ -12,4 +12,36 @@
     <None Update="Http\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Restore just the target's CLI tools and libraries, without a managed FFmpeg binding. -->
+  <PropertyGroup>
+    <FFmpegRid>$(RuntimeIdentifier)</FFmpegRid>
+    <FFmpegRid Condition="'$(FFmpegRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</FFmpegRid>
+    <FFmpegVersion>9.0.2.1800</FFmpegVersion>
+    <FFmpegPackage>devenvy.ffmpeg.binaries.lgplv2.runtime.$(FFmpegRid)</FFmpegPackage>
+    <FFmpegDir>$(NuGetPackageRoot)$(FFmpegPackage)/$(FFmpegVersion)/runtimes/$(FFmpegRid)/native</FFmpegDir>
+    <FFmpegExt Condition="$(FFmpegRid.StartsWith('win-'))">.exe</FFmpegExt>
+    <SetFFmpegPermissions Condition="'$(UseSystemFFmpeg)' != 'true' and '$(OS)' != 'Windows_NT' and '$(FFmpegExt)' == ''">true</SetFFmpegPermissions>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UseSystemFFmpeg)' != 'true'">
+    <PackageDownload Include="$(FFmpegPackage)" Version="[$(FFmpegVersion)]" />
+    <None Include="$(FFmpegDir)/*" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="ValidateFFmpeg" BeforeTargets="PrepareForBuild;ComputeFilesToPublish">
+    <Error Condition="'$(UseSystemFFmpeg)' == 'true' and !$(FFmpegRid.StartsWith('linux-'))"
+           Text="UseSystemFFmpeg is supported only for Linux targets." />
+    <Error Condition="'$(UseSystemFFmpeg)' != 'true' and (!Exists('$(FFmpegDir)/ffmpeg$(FFmpegExt)') or !Exists('$(FFmpegDir)/ffprobe$(FFmpegExt)'))"
+           Text="Missing FFmpeg tools for $(FFmpegRid). Run dotnet restore for this target and rebuild." />
+  </Target>
+
+  <Target Name="MakeFFmpegExecutable" AfterTargets="Build" Condition="'$(SetFFmpegPermissions)' == 'true'">
+    <Exec Command="chmod +x &quot;$(TargetDir)ffmpeg&quot; &quot;$(TargetDir)ffprobe&quot;" />
+  </Target>
+
+  <Target Name="MakePublishedFFmpegExecutable" AfterTargets="Publish" Condition="'$(SetFFmpegPermissions)' == 'true'">
+    <Exec Command="chmod +x &quot;$(PublishDir)ffmpeg&quot; &quot;$(PublishDir)ffprobe&quot;" />
+  </Target>
+
 </Project>

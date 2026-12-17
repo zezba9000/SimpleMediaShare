@@ -24,7 +24,7 @@ Shows/
 ```
 
 ### Generate missing images
-1. Install [FFmpeg and FFprobe](https://ffmpeg.org/download.html) on the server's `PATH` or put both executables beside `VLCVideoShare`. The server needs write access to the media folders. Neither tool is needed to display existing images.
+1. Give the server write access to the media folders. Builds include FFmpeg and FFprobe by default. Only the [Linux system-FFmpeg option](#building) requires installing both tools separately.
 2. For movie and TV artwork, set the server environment variable `TMDB_READ_TOKEN` to your [TMDB API Read Access Token](https://www.themoviedb.org/settings/api) before starting the server. Searches send titles, years and folder names to TMDB, not video files. Leave the token unset for local-only generation.
 3. Start the server, for example in PowerShell:
 
@@ -52,15 +52,24 @@ This product uses the [TMDB](https://www.themoviedb.org/) API but is not endorse
 * macOS: ```(Nothing needed for port 8085)```
 * Linux: ```(Nothing needed for port 8085)``` or ```sudo ufw allow 8085```
 
-## Building (NOTE: you can swap '\*-x64' with '\*-arm64' or '\*-arm')
-* Windows (needs .NET installed): ```dotnet publish -r win-x64 -c Release```
-* Windows (doesn't need .NET installed): ```dotnet publish -r win-x64 --self-contained -c Release```
-* Windows (AOT doesn't need .NET installed): ```dotnet publish -r win-x64 -c Release /p:PublishAot=true```
-</br></br>
-* macOS (needs .NET installed): ```dotnet publish -r osx-x64 -c Release```
-* macOS (doesn't need .NET installed): ```dotnet publish -r osx-x64 --self-contained -c Release```
-* macOS (AOT doesn't need .NET installed): ```dotnet publish -r osx-x64 -c Release /p:PublishAot=true```
-</br></br>
-* Linux (needs .NET installed): ```dotnet publish -r linux-x64 -c Release```
-* Linux (doesn't need .NET installed): ```dotnet publish -r linux-x64 --self-contained -c Release```
-* Linux (AOT doesn't need .NET installed): ```dotnet publish -r linux-x64 -c Release /p:PublishAot=true```
+## Building
+Install the .NET 11 SDK. From the repository root, publish a Release build for the current machine:
+
+* Windows: `.\build.bat`
+* macOS or Linux: `sh ./build.sh`
+* Linux with system FFmpeg: `sh ./build.sh --system-ffmpeg` (install `ffmpeg` and `ffprobe` on the server's `PATH`).
+
+The scripts forward additional `dotnet publish` options. Use `-r` to target another platform, or `--self-contained` to include the .NET runtime. For example, `sh ./build.sh -r osx-arm64 --self-contained`. Without `--self-contained`, install the .NET 11 runtime on the server.
+
+Equivalent commands without the scripts:
+
+```sh
+dotnet publish VLCVideoShare -c Release -r win-x64
+dotnet publish VLCVideoShare -c Release -r osx-arm64
+dotnet publish VLCVideoShare -c Release -r linux-x64
+dotnet publish VLCVideoShare -c Release -r linux-x64 -p:UseSystemFFmpeg=true
+```
+
+Use `x64` or `arm64` for each platform. Both `dotnet build` and `dotnet publish` automatically restore the target's [DevEnvy FFmpeg LGPLv2 binaries](https://www.nuget.org/packages/DevEnvy.FFmpeg.Binaries.LGPLv2.Runtime.win-x64/) into the NuGet cache. The Linux system option skips this download and packaging. No tools are downloaded at server startup.
+
+Deploy the **entire publish directory** printed by the command, including `Http`, the native libraries and `FFmpeg-THIRD-PARTY-NOTICES.txt` when bundled. If transferring a Unix build from Windows or through a format that drops executable permissions, run `chmod +x VLCVideoShare ffmpeg ffprobe` in the destination directory (only `VLCVideoShare` for system FFmpeg).
