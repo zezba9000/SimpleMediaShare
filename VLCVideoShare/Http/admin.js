@@ -26,7 +26,7 @@ async function refresh(start = false) {
         if (!response.ok && response.status !== 409) throw new Error();
         const scan = await response.json();
         $("#source").textContent = scan.tmdbEnabled
-            ? "Search TMDB using video titles and folder names. If there’s no match, use the middle frame or a cover from inside the folder."
+            ? "Search TMDB using embedded titles first, then video filenames. If neither finds artwork, use the middle frame. Folders use a TMDB name match or a cover from inside."
             : "TMDB is off. Videos use the middle frame and folders use a cover from inside. Set TMDB_READ_TOKEN on the server to enable artwork searches.";
         $("#status").textContent = scan.running ? `Scanning… ${scan.current || ""}` : scan.finished ? "Scan complete" : "";
         $("dl").hidden = !scan.running && !scan.finished;

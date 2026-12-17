@@ -35,7 +35,9 @@ Shows/
 
 4. Open `http://localhost:8085/admin`, sign in and click **Generate missing thumbnails**. The scan runs one item at a time across all shares, including subfolders, and never replaces existing JPGs. You can leave the page and return to see progress.
 
-The server reads embedded title and date tags and checks filenames (including `S01E01` episodes). If TMDB is unavailable or has no matching artwork, FFmpeg extracts a frame halfway through the video. **Include folder covers** also looks up folder names as movies or shows, falling back to artwork from a video or subfolder. To regenerate a specific cover, remove its JPG and rescan.
+With TMDB enabled, the server tries the embedded movie or show title first. If the tags are missing, generic, or don't yield artwork, it searches again using the cleaned filename (including `S01E01` episodes) without carrying over the embedded year. Identical searches run only once. FFmpeg captures the midpoint frame only when no TMDB artwork is available.
+
+**Include folder covers** also looks up folder names as movies or shows, falling back to artwork from a video or subfolder. To regenerate a specific cover, remove its JPG and rescan.
 
 Use a trusted network or HTTPS reverse proxy: plain HTTP is unencrypted, and VLC stream URLs include the share password. The admin password is separate and is never added to stream URLs. The admin session expires after eight hours or on another admin sign-in.
 

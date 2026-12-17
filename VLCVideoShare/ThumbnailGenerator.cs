@@ -14,7 +14,8 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 		MaxResponseContentBufferSize = 8 * 1024 * 1024
 	};
 	private readonly HttpClient http = client ?? DefaultClient;
-	private record Metadata(string Title, string Date, double Duration);
+	private record Metadata(string Title, string Show, string Date, double Duration);
+	private record ArtworkQuery(string Title, string Year, string Kind);
 	public bool TmdbEnabled => !string.IsNullOrWhiteSpace(token);
 	public string TmdbWarning { get; private set; }
 
@@ -31,21 +32,7 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 			Console.WriteLine($"FFprobe: {e.Message}");
 		}
 
-		byte[] jpeg = null;
-		if (TmdbEnabled)
-		{
-			try
-			{
-				jpeg = await FindArtworkAsync(item, metadata);
-			}
-			catch (Exception e)
-			{
-				Console.WriteLine($"TMDB: {e.Message}");
-				TmdbWarning = e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized }
-					? "TMDB rejected the read token. Check TMDB_READ_TOKEN. Local images were used where possible."
-					: "Some TMDB requests failed. Local images were used where possible.";
-			}
-		}
+		byte[] jpeg = TmdbEnabled ? await FindArtworkAsync(item, metadata) : null;
 		bool fromTmdb = IsJpeg(jpeg);
 		if (!fromTmdb && item.IsFolder && item.Fallback == null)
 			throw new InvalidDataException("No cover available for this folder.");
@@ -80,11 +67,11 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 	private static async Task<Metadata> ProbeAsync(string video)
 	{
 		byte[] output = await RunAsync("ffprobe", "-v", "error", "-protocol_whitelist", "file",
-			"-show_entries", "format=duration:format_tags=title,date,year", "-of", "json", video);
+			"-show_entries", "format=duration:format_tags=title,show,date,year", "-of", "json", video);
 		using var doc = JsonDocument.Parse(output);
 		var format = doc.RootElement.GetProperty("format");
 		double.TryParse(Text(format, "duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out double duration);
-		string title = null, date = null;
+		string title = null, show = null, date = null;
 		if (format.TryGetProperty("tags", out var tags))
 		{
 			foreach (var tag in tags.EnumerateObject())
@@ -92,44 +79,73 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 				switch (tag.Name.ToLowerInvariant())
 				{
 					case "title": title = tag.Value.GetString(); break;
+					case "show": show = tag.Value.GetString(); break;
 					case "year": case "date": date = tag.Value.GetString(); break;
 				}
 			}
 		}
-		return new(title, date, duration);
+		return new(title, show, date, duration);
 	}
 
 	private static string Text(JsonElement element, string key) =>
 		element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+	private static ArtworkQuery ParseQuery(string raw, string kind, string fallbackYear = "")
+	{
+		if (string.IsNullOrWhiteSpace(raw)) return null;
+		string title = Regex.Replace(raw, @"[._]+", " ").Trim();
+		var episode = Regex.Match(title, @"(?i)(?<![a-z0-9])S\d{1,2}E\d{1,3}(?!\d)");
+		if (episode.Success)
+		{
+			title = title[..episode.Index];
+			if (kind == "movie") kind = "tv";
+		}
+		var year = Regex.Match(title, @"(?<=\D)(19|20)\d{2}(?!\d)");
+		if (year.Success) title = title[..year.Index];
+		title = Regex.Split(title, @"(?i)\b(?:480p|720p|1080p|2160p|BluRay|WEB-DL|x26[45])\b")[0]
+			.Trim(' ', '-', '(', '[');
+		if (Normalize(title).Length == 0) return null;
+		string date = year.Success ? year.Value : fallbackYear;
+		return new(title, kind == "tv" ? "" : date, kind);
+	}
+
 	private async Task<byte[]> FindArtworkAsync(ScanItem item, Metadata metadata)
 	{
-		string filename = item.IsFolder ? Path.GetFileName(item.Path) : Path.GetFileNameWithoutExtension(item.Path);
-		const string episodePattern = @"(?i)(?<![a-z0-9])S\d{1,2}E\d{1,3}(?!\d)";
-		const string yearPattern = @"(?<=\D)(19|20)\d{2}(?!\d)";
-		// An episode's title tag is often just the episode name, not the series.
-		string[] titles = Regex.IsMatch(filename, episodePattern) ? [filename] : [metadata?.Title, filename];
-		string taggedYear = Regex.Match(metadata?.Date ?? "", @"^(19|20)\d{2}").Value;
-		if (taggedYear == "") taggedYear = Regex.Match(filename, yearPattern).Value;
-		var searched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		foreach (string raw in titles)
-		{
-			if (string.IsNullOrWhiteSpace(raw)) continue;
-			string title = Regex.Replace(raw, @"[._]+", " ").Trim();
-			var episode = Regex.Match(title, episodePattern);
-			if (episode.Success) title = title[..episode.Index];
-			var year = Regex.Match(title, yearPattern);
-			string date = year.Success ? year.Value : taggedYear;
-			if (year.Success) title = title[..year.Index];
-			title = Regex.Split(title, @"(?i)\b(?:480p|720p|1080p|2160p|BluRay|WEB-DL|x26[45])\b")[0]
-				.Trim(' ', '-', '(', '[');
-			if (title.Length == 0 || !searched.Add($"{title}/{date}/{episode.Success}")) continue;
+		if (item.IsFolder) return await TryArtworkAsync(ParseQuery(Path.GetFileName(item.Path), "multi"));
 
-			string kind = item.IsFolder ? "multi" : episode.Success ? "tv" : "movie";
-			byte[] jpeg = await SearchAsync(title, date, kind);
-			if (IsJpeg(jpeg)) return jpeg;
+		// The filename search must not inherit a bad title or year from the container.
+		var filename = ParseQuery(Path.GetFileNameWithoutExtension(item.Path), "movie");
+		string year = Regex.Match(metadata?.Date ?? "", @"^(19|20)\d{2}").Value;
+		if (year == "") year = filename?.Year ?? "";
+		var tagged = string.IsNullOrWhiteSpace(metadata?.Show)
+			? ParseQuery(metadata?.Title, "movie", year)
+			: ParseQuery(metadata.Show, "tv");
+
+		// A plain episode title is not a series name. Ignore generic encoder tags too.
+		if (tagged == null || tagged == filename || (filename?.Kind == "tv" && tagged.Kind == "movie")
+			|| Regex.IsMatch(Normalize(tagged.Title), @"^(unknown|untitled|title|track|video|movie)\d*$"))
+			return await TryArtworkAsync(filename);
+
+		return await TryArtworkAsync(tagged) ?? await TryArtworkAsync(filename);
+	}
+
+	private async Task<byte[]> TryArtworkAsync(ArtworkQuery query)
+	{
+		if (query == null) return null;
+		try
+		{
+			byte[] jpeg = await SearchAsync(query.Title, query.Year, query.Kind);
+			return IsJpeg(jpeg) ? jpeg : null;
 		}
-		return null;
+		catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException
+			or JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+		{
+			Console.WriteLine($"TMDB: {e.Message}");
+			TmdbWarning = e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized }
+				? "TMDB rejected the read token. Check TMDB_READ_TOKEN. Local images were used where possible."
+				: "Some TMDB requests failed. Local images were used where possible.";
+			return null;
+		}
 	}
 
 	private async Task<byte[]> SearchAsync(string title, string date, string kind)
