@@ -19,6 +19,7 @@ namespace SimpleMediaShare
 
 		private static OpenedNATDevice natDevice;
 		private static bool openNAT;
+		private static bool allowDownloads;
 
 		private static string password = string.Empty;
 		private static string externalAddress = "0.0.0.0";
@@ -45,6 +46,11 @@ namespace SimpleMediaShare
 					openNAT = true;
 					continue;
 				}
+				if (arg == "--allow-downloads")
+				{
+					allowDownloads = true;
+					continue;
+				}
 				if (!arg.StartsWith("--"))
 				{
 					sharePaths.Add(arg);
@@ -52,7 +58,7 @@ namespace SimpleMediaShare
 				}
 				if (arg is not ("--port" or "--pass" or "--admin-pass"))
 				{
-					Console.Error.WriteLine("Unknown option. Use --open-nat, --port <number>, --pass <password> or --admin-pass <password>.");
+					Console.Error.WriteLine("Unknown option. Use --open-nat, --allow-downloads, --port <number>, --pass <password> or --admin-pass <password>.");
 					Environment.ExitCode = 1;
 					return;
 				}
@@ -237,7 +243,7 @@ namespace SimpleMediaShare
 						string address;
 						lock (httpThread) address = externalAddress;
 						// Directory enumeration and folder artwork checks can wait on a sleeping drive.
-						var listing = await Task.Run(() => library.List(folder, address, admin != null));
+						var listing = await Task.Run(() => library.List(folder, address, admin != null, allowDownloads));
 						await WebFiles.JsonAsync(response, listing, WebJson.Default.Listing);
 					}
 					else if (thumbnail != null)

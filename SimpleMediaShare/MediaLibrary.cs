@@ -3,7 +3,7 @@ namespace SimpleMediaShare;
 record Folder(string Name, string Path, bool HasThumbnail = false);
 record ScanItem(string Path, string Image, bool IsFolder = false, string Fallback = null);
 record MediaFile(string Name, string Path, long Size, bool Video, bool HasThumbnail);
-record Listing(string ExternalAddress, bool AdminEnabled, List<Folder> Breadcrumbs,
+record Listing(string ExternalAddress, bool AdminEnabled, bool AllowDownloads, List<Folder> Breadcrumbs,
 	List<Folder> Folders, List<MediaFile> Files);
 
 sealed class MediaLibrary
@@ -60,9 +60,9 @@ sealed class MediaLibrary
 
 	private static Folder Describe(string path) => new(new DirectoryInfo(path).Name, path, File.Exists(FolderImage(path)));
 
-	public Listing List(string path, string address, bool adminEnabled)
+	public Listing List(string path, string address, bool adminEnabled, bool allowDownloads)
 	{
-		var listing = new Listing(address, adminEnabled, [], [], []);
+		var listing = new Listing(address, adminEnabled, allowDownloads, [], [], []);
 		if (path is "$root$" or "$root$/")
 		{
 			listing.Folders.AddRange(roots.Select(Describe));

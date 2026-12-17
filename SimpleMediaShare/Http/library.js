@@ -68,7 +68,24 @@ async function copyLink(field) {
     notify(document.execCommand("copy") ? "Link copied" : "Link selected — copy it manually");
 }
 
-function fileRow(item, origin) {
+function configurePlay(play, item, stream) {
+    play.setAttribute("aria-label", `Play ${item.name}`);
+    if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        play.href = `vlc://${stream}`;
+    } else if (/Android/i.test(navigator.userAgent)) {
+        const type = item.video ? "video" : "audio";
+        play.href = `intent:${stream}#Intent;action=android.intent.action.VIEW;type=${type}/*;package=org.videolan.vlc;end`;
+    } else {
+        // Keep the filename on one line so it can't introduce another playlist entry.
+        const name = item.name.replace(/[\r\n]+/g, " ");
+        const playlist = `#EXTM3U\r\n#EXTINF:-1,${name}\r\n${stream}\r\n`;
+        play.href = `data:application/vnd.apple.mpegurl;charset=utf-8,${encodeURIComponent(playlist)}`;
+        play.download = `${name.replace(/\.[^.]+$/, "") || name}.m3u8`;
+        play.title = "Open the .m3u8 playlist in VLC";
+    }
+}
+
+function fileRow(item, origin, allowDownloads) {
     const row = $("#file").content.firstElementChild.cloneNode(true);
     const extension = item.name.includes(".") ? item.name.split(".").pop().toUpperCase() : "";
     row.querySelector(".name").textContent = item.name;
@@ -84,19 +101,16 @@ function fileRow(item, origin) {
     field.addEventListener("focus", () => field.select());
     field.addEventListener("click", () => field.select());
     row.querySelector(".copy").addEventListener("click", () => copyLink(field));
-    const download = row.querySelector(".download");
-    download.href = stream;
-    download.download = item.name;
-    download.setAttribute("aria-label", `Download ${item.name}`);
+    configurePlay(row.querySelector(".play"), item, stream);
 
-    const play = row.querySelector(".play");
-    if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
-        play.href = `vlc://${stream}`;
-    } else if (/Android/i.test(navigator.userAgent)) {
-        const type = item.video ? "video" : "audio";
-        play.href = `intent:${stream}#Intent;action=android.intent.action.VIEW;type=${type}/*;package=org.videolan.vlc;end`;
+    const download = row.querySelector(".download");
+    if (allowDownloads) {
+        download.href = stream;
+        download.download = item.name;
+        download.setAttribute("aria-label", `Download ${item.name}`);
+    } else {
+        download.remove();
     }
-    play.hidden = !play.href;
     return row;
 }
 
@@ -143,7 +157,7 @@ function render(listing) {
         }
         $("#folders").replaceChildren(...folders.map(folderRow));
         const origin = remote.checked ? address.origin : location.origin;
-        $("#files").replaceChildren(...files.map(item => fileRow(item, origin)));
+        $("#files").replaceChildren(...files.map(item => fileRow(item, origin, listing.allowDownloads)));
         filterItems();
     }
     remote.onchange = () => {

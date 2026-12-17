@@ -2,9 +2,11 @@
 An HTTP server for streaming video and audio to VLC and other compatible players, or downloading files to other devices.
 
 * To host, pass in the folders you want to share: `SimpleMediaShare <path-to-folder> <path-to-folder> ...`
-* Browse to `http://localhost:8085/` on the server. Select a folder and use **Copy link** to open a network stream in VLC. Turn off **Use remote IP links** to use the address in your browser instead.
+* Browse to `http://localhost:8085/` on the server. **Play** opens VLC on mobile. On desktop, it downloads a single-item `.m3u8` playlist. Associate `.m3u8` files with VLC and open the playlist if your browser doesn't open it automatically.
+* **Copy link** copies the same stream URL. Turn off **Use remote IP links** to use the address in your browser instead.
 
 ## Other options
+* Show the **Download** button: `--allow-downloads`. It is hidden by default. This only controls the button; anyone with a stream URL can still save the media.
 * Password protection: `--pass <password>`
 * Enable the separate admin page: `--admin-pass <password>`. Without it, `/admin` is disabled.
 * Open NAT/UPnP on router for quick share: `--open-nat` (NOTE: manual port forwarding can be faster on routers)
@@ -38,7 +40,7 @@ With TMDB enabled, the server tries the embedded movie or show title first. If t
 
 **Include folder covers** also looks up folder names as movies or shows, falling back to artwork from a video or subfolder. To regenerate a specific cover, remove its JPG and rescan.
 
-Use a trusted network or HTTPS reverse proxy: plain HTTP is unencrypted, and VLC stream URLs include the share password. The admin password is separate and is never added to stream URLs. The admin session expires after eight hours or on another admin sign-in.
+Use a trusted network or HTTPS reverse proxy: plain HTTP is unencrypted, and stream URLs and downloaded playlists include the share password. The admin password is separate and is never added to stream URLs. The admin session expires after eight hours or on another admin sign-in.
 
 This product uses the [TMDB](https://www.themoviedb.org/) API but is not endorsed or certified by TMDB.
 
