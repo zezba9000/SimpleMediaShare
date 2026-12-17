@@ -162,7 +162,7 @@ function thumbnailActions(row, item, isFolder) {
             const file = picker.files[0];
             if (!file) return;
             if (!file.size || file.size > 16 * 1024 * 1024) return notify("Choose an image up to 16 MB.");
-            if (confirm(`Use “${file.name}” as the thumbnail for “${item.name}”? It will be saved as a 780 × 439 JPG, replacing any existing thumbnail.`))
+            if (confirm(`Use “${file.name}” as the thumbnail for “${item.name}”? It will be saved as a 195 × 109 JPG, replacing any existing thumbnail.`))
                 update("upload", false, file);
         };
         picker.click();

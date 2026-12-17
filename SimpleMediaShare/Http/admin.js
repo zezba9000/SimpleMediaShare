@@ -24,7 +24,7 @@ async function refresh(action) {
     const deleting = action === "delete";
     const resizing = action === "resize";
     if (resizing) {
-        if (!confirm("Check all video thumbnails and folder.jpg covers across all shares? Images that don’t match will be stretched to 780 × 439 JPGs, including custom artwork. Matching JPGs are left alone.")) return;
+        if (!confirm("Check all video thumbnails and folder.jpg covers across all shares? Images that don’t match will be stretched to 195 × 109 JPGs, including custom artwork. Matching JPGs are left alone.")) return;
     } else if (action) {
         const scope = folders.checked ? "video thumbnails and folder.jpg covers" : "video thumbnails";
         const message = deleting

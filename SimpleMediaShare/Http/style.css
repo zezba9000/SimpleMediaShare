@@ -111,7 +111,7 @@ h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; letter-spac
     overflow: hidden;
     flex: none;
     width: 128px;
-    aspect-ratio: 780 / 439;
+    aspect-ratio: 195 / 109;
     background: linear-gradient(135deg, #303441, #22242d);
     border-radius: 8px;
     color: #949bae;

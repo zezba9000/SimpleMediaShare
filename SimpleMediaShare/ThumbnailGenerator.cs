@@ -8,7 +8,7 @@ namespace SimpleMediaShare;
 
 sealed class ThumbnailGenerator(string token, HttpClient client = null)
 {
-	private const int Width = 780, Height = 439;
+	private const int Width = 195, Height = 109;
 	private static readonly HttpClient DefaultClient = new()
 	{
 		Timeout = TimeSpan.FromSeconds(12),
@@ -208,7 +208,7 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 			string backdrop = Text(result, "backdrop_path");
 			string path = backdrop ?? Text(result, "poster_path");
 			if (path == null || !Regex.IsMatch(path, @"^/[\w-]+\.jpg$")) continue;
-			string size = backdrop == null ? "w500" : "w780";
+			string size = backdrop == null ? "w342" : "w300";
 			return await http.GetByteArrayAsync($"https://image.tmdb.org/t/p/{size}{path}");
 		}
 		return null;

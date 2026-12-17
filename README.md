@@ -40,7 +40,7 @@ Both scan options are off by default:
 * **Include folder covers** generates `folder.jpg` using a TMDB match for the folder name or artwork from a video or subfolder.
 * **Regenerate all thumbnails** replaces existing video JPGs, including custom artwork. It replaces folder covers only if **Include folder covers** is also checked.
 
-All generated or uploaded thumbnails are saved as **780 × 439 JPEGs**, stretching the image to fit. **Check & resize all thumbnails** checks existing video thumbnails and `folder.jpg` covers across all shares, including folders without videos. It only rewrites mismatches, never generates missing images, and reports resized, already correct, and error counts.
+All generated or uploaded thumbnails are saved as **195 × 109 JPEGs**, stretching the image to fit. **Check & resize all thumbnails** checks existing video thumbnails and `folder.jpg` covers across all shares, including folders without videos. It only rewrites mismatches, never generates missing images, and reports resized, already correct, and error counts.
 
 **Delete all thumbnails** permanently removes JPGs matching videos across all shares after confirmation. It also removes `folder.jpg` covers if **Include folder covers** is checked. Both replacement and deletion affect custom artwork, not just generated images.
 
