@@ -7,4 +7,4 @@ if [ "${1:-}" = "--system-ffmpeg" ]; then
     set -- -p:UseSystemFFmpeg=true "$@"
 fi
 
-exec dotnet publish "$(dirname "$0")/SimpleMediaShare/SimpleMediaShare.csproj" -c Release "$@"
+exec dotnet publish "$(dirname "$0")/SimpleMediaShare/SimpleMediaShare.csproj" -c Release --self-contained true "$@"
