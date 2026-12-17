@@ -2,36 +2,19 @@
 #define USE_STREAM_THREADS
 
 using Reign;
-using System;
-using System.Drawing;
-using System.IO;
 using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using System.Runtime;
-using System.Text;
-using System.Threading;
-using System.Security.Cryptography;
-using System.Timers;
 using System.Text.RegularExpressions;
 
 namespace VLCVideoShare
 {
-	enum RequestType
-	{
-		Normal,
-		RequestFiles,
-		DownloadFile,
-		PlayVideoFile
-	}
-
     static class Program
     {
         private static Thread httpThread;
 		private static bool httpThreadAlive;
 
 		private static HttpListener httpListener;
-		private static List<string> sharePaths;
+		private static MediaLibrary library;
+		private static AdminPage admin;
 		private static int port = 8085;
 
 		private static OpenedNATDevice natDevice;
@@ -45,51 +28,36 @@ namespace VLCVideoShare
 			Console.WriteLine("Version: v1.0.2");
 
 			// get paths
-			sharePaths = new List<string>();
+			var sharePaths = new List<string>();
+			string adminPass = null;
 			#if DEBUG && ALLOW_DEBUG_PATH
-			password = "abc123";
-			string path = Path.Combine(Environment.CurrentDirectory, @"..\..\..\..\..\", "TestVideos").Replace('\\', Path.DirectorySeparatorChar);
-			path = Path.GetFullPath(path);
-			sharePaths.Add(path);
-			#else
-			if (args != null && args.Length != 0)
+			if (args.Length == 0)
 			{
-				foreach (var arg in args)
-				{
-					if (arg.StartsWith("--OpenNAT"))
-					{
-						openNAT = true;
-					}
-					else if (arg.StartsWith("--Port="))
-					{
-						var values = arg.Split('=');
-						if (values.Length != 2)
-						{
-							Console.WriteLine("Invalid port override");
-							continue;
-						}
-
-						if (int.TryParse(values[1], out int portOverride)) port = portOverride;
-						else Console.WriteLine("Invalid port");
-					}
-					else if (arg.StartsWith("--Pass="))
-					{
-						var values = arg.Split('=');
-						if (values.Length != 2)
-						{
-							Console.WriteLine("Invalid password override");
-							continue;
-						}
-
-						password = values[1];
-					}
-					else
-					{
-						sharePaths.Add(arg);
-					}
-				}
+				password = "abc123";
+				sharePaths.Add(Path.Combine(AppContext.BaseDirectory, "../../../../../TestVideos"));
 			}
 			#endif
+			for (int i = 0; i < args.Length; i++)
+			{
+				string arg = args[i];
+				if (arg == "--OpenNAT") openNAT = true;
+				else if (arg.StartsWith("--Port="))
+				{
+					if (int.TryParse(arg[7..], out int portOverride)) port = portOverride;
+					else Console.WriteLine("Invalid port");
+				}
+				else if (arg.StartsWith("--Pass=")) password = arg[7..];
+				else if (arg == "--admin-pass" || arg.StartsWith("--admin-pass="))
+				{
+					adminPass = arg == "--admin-pass" ? args.ElementAtOrDefault(++i) : arg[13..];
+					if (string.IsNullOrWhiteSpace(adminPass) || adminPass.StartsWith("--"))
+					{
+						Console.WriteLine("Expected a password for --admin-pass");
+						return;
+					}
+				}
+				else sharePaths.Add(arg);
+			}
 
 			if (sharePaths.Count == 0)
 			{
@@ -97,18 +65,8 @@ namespace VLCVideoShare
 				return;
 			}
 
-			// hash password
-			/*using (var sha256 = SHA256.Create())
-			{
-				byte[] bytes = Encoding.UTF8.GetBytes(password);
-				byte[] hash = sha256.ComputeHash(bytes);
-				var builder = new StringBuilder();
-				foreach (byte b in hash)
-				{
-					builder.Append(b.ToString("x2")); // Convert each byte to a hex string
-				}
-				password = builder.ToString();
-			}*/
+			library = new MediaLibrary(sharePaths);
+			if (adminPass != null) admin = new AdminPage(adminPass, library);
 
 			// start http thread
 			Console.WriteLine("Type 'q' to exit");
@@ -235,189 +193,47 @@ namespace VLCVideoShare
 				HttpListenerResponse response = context.Response;
 				response.StatusCode = (int)HttpStatusCode.OK;// default ok
 
-				// check query string
-				string requestPass = string.Empty;
-				var requestType = RequestType.Normal;
-				string requestQuePath = null;
-				foreach (var queryKey in request.QueryString.AllKeys)
-				{
-					var queryValue = request.QueryString[queryKey];
-					if (queryKey == "files")
-					{
-						requestType = RequestType.RequestFiles;
-						requestQuePath = queryValue;
-					}
-					else if (queryKey == "download")
-					{
-						requestType = RequestType.DownloadFile;
-						requestQuePath = queryValue;
-					}
-					else if (queryKey == "pass")
-					{
-						requestPass = queryValue.Trim();
-					}
-				}
-				if (requestQuePath != null) requestQuePath = requestQuePath.TrimEnd('/').TrimEnd('\\');
-
-				// serve files to client
 				try
 				{
-					if (requestType == RequestType.Normal)
+					response.AddHeader("Referrer-Policy", "no-referrer");
+					response.AddHeader("X-Content-Type-Options", "nosniff");
+					string route = request.Url.AbsolutePath;
+					string download = request.QueryString["download"];
+					string folder = request.QueryString["files"];
+					string thumbnail = request.QueryString["thumbnail"];
+					if (route == "/admin" || route.StartsWith("/admin/"))
 					{
-						string urlPath = request.Url.AbsolutePath;
-						if (urlPath == "/") urlPath = "index.htm";
-						else urlPath = urlPath.Substring(1);
-						#if DEBUG && ALLOW_DEBUG_PATH
-						string path = Path.Combine(Environment.CurrentDirectory, @"..\..\..\", "Http", urlPath).Replace('\\', Path.DirectorySeparatorChar);
-						path = Path.GetFullPath(path);
-						#else
-						string path = Path.Combine(Environment.CurrentDirectory, "Http", urlPath);
-						#endif
-
-						Console.WriteLine($"({DateTime.Now}) Requested file: '{path}'");
-						using (var fileStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-						{
-							// Set the response headers
-							if (request.Url.IsFile) response.ContentType = request.ContentType;
-							else response.ContentType = "text/html";
-							response.ContentLength64 = fileStream.Length;
-
-							// Copy the file stream to the response output stream
-							await fileStream.CopyToAsync(response.OutputStream);
-						}
+						if (admin == null) response.StatusCode = 404;
+						else await admin.HandleAsync(context);
+						return;
 					}
-					else if (requestType == RequestType.RequestFiles)
+					if (download == null && folder == null && thumbnail == null)
 					{
-						Console.WriteLine($"({DateTime.Now}) Requested files from: '{requestQuePath}'");
-
-						// detect if we went back home
-						if (requestQuePath != "$root$")
-						{
-							bool isValidSharePath = false;
-							foreach (string sharePath in sharePaths)
-							{
-								if (requestQuePath.StartsWith(sharePath))
-								{
-									isValidSharePath = true;
-									if (sharePath.Length > requestQuePath.Length)
-									{
-										requestQuePath = "$root$";
-										break;
-									}
-								}
-							}
-
-							if (!isValidSharePath) requestQuePath = "$root$";
-						}
-
-						// grab files
-						string[] folders, files = null;
-						const int metaDataCount = 2;
-						if (requestQuePath == "$root$")
-						{
-							folders = new string[sharePaths.Count + metaDataCount];
-							lock (httpThread) folders[0] = externalAddress;
-							folders[1] = string.Empty;// root is blank here
-							for (int i = 0; i != sharePaths.Count; ++i) folders[i + metaDataCount] = sharePaths[i];
-						}
-						else
-						{
-							var folderValues = Directory.GetDirectories(requestQuePath);
-							Array.Sort(folderValues);
-							folders = new string[folderValues.Length + metaDataCount];
-							lock (httpThread) folders[0] = externalAddress;
-							folders[1] = requestQuePath;// metadata: folder file path
-							for (int i = 0; i != folderValues.Length; ++i) folders[i + metaDataCount] = folderValues[i];
-
-							files = Directory.GetFiles(requestQuePath);
-							Array.Sort(files);
-						}
-
-						// send files
-						using (var stream = new MemoryStream())
-						using (var writer = new StreamWriter(stream, Encoding.UTF8))
-						{
-							// write folder list to memory
-							int count = 0;
-							foreach (string folder in folders)
-							{
-								if (string.IsNullOrEmpty(folder))
-								{
-									writer.Write('\n');
-								}
-								else if (count < metaDataCount)
-								{
-									writer.Write($"{folder}\n");
-								}
-								else if (requestPass == password)
-								{
-									var info = new DirectoryInfo(folder);
-									if ((info.Attributes & FileAttributes.Hidden) == FileAttributes.Hidden) continue;
-									writer.Write($"{folder}^folder\n");
-								}
-								count++;
-							}
-
-							// write file list to memory
-							if (files != null && requestPass == password)
-							{
-								foreach (string file in files)
-								{
-									var info = new FileInfo(file);
-									if ((info.Attributes & FileAttributes.Hidden) == FileAttributes.Hidden) continue;
-									long size = info.Length;
-
-									double kb = Math.Round(size / 1024.0, 2);
-									double mb = Math.Round(size / 1024.0 / 1024.0, 2);
-									double gb = Math.Round(size / 1024.0 / 1024.0 / 1024.0, 2);
-									string sizeInfo;
-									if (kb < 1024) sizeInfo = $"{kb} KB";
-									else if (mb < 1024) sizeInfo = $"{mb} MB";
-									else sizeInfo = $"{gb} GB";
-
-									writer.Write($"{file}^file^{sizeInfo}\n");
-								}
-							}
-
-							writer.Flush();
-							stream.Flush();
-							stream.Position = 0;
-
-							// Set the response headers
-							response.ContentType = "text/plain";
-							response.ContentLength64 = stream.Length;
-							response.AddHeader("Content-Disposition", "attachment; filename=\"list.txt\"");
-
-							// Copy the file stream to the response output stream
-							await stream.CopyToAsync(response.OutputStream);
-						}
+						await WebFiles.ServeAsync(response, route);
+						return;
 					}
-					else if (requestType == RequestType.DownloadFile)
+					if ((request.QueryString["pass"] ?? "") != password)
 					{
+						response.StatusCode = 401;
+						return;
+					}
+					if (folder != null)
+					{
+						string address;
+						lock (httpThread) address = externalAddress;
+						// Directory enumeration and folder artwork checks can wait on a sleeping drive.
+						var listing = await Task.Run(() => library.List(folder, address, admin != null));
+						await WebFiles.JsonAsync(response, listing, WebJson.Default.Listing);
+					}
+					else if (thumbnail != null)
+					{
+						response.Headers["Cache-Control"] = "private, no-cache";
+						await WebFiles.SendAsync(response, library.Thumbnail(thumbnail), "image/jpeg");
+					}
+					else
+					{
+						string requestQuePath = library.Resolve(download);
 						Console.WriteLine($"({DateTime.Now}) Requested to download or stream file: '{requestQuePath}'");
-						if (requestPass != password)
-						{
-							Console.WriteLine($"Invalid password {requestPass} != {password}");
-							return;
-						}
-
-						// detect if we went back home
-						bool isValidSharePath = false;
-						foreach (string sharePath in sharePaths)
-						{
-							if (requestQuePath.StartsWith(sharePath))
-							{
-								isValidSharePath = true;
-								break;
-							}
-						}
-
-						if (!isValidSharePath)
-						{
-							response.StatusCode = (int)HttpStatusCode.BadRequest;
-							Console.WriteLine("Non-valid share file requested");
-							return;
-						}
 
 						// serve file to client
 						using (var fileStream = new FileStream(requestQuePath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -554,11 +370,14 @@ namespace VLCVideoShare
 				}
 				catch (Exception e)
 				{
-					// Handle any errors
-					response.StatusCode = (int)HttpStatusCode.InternalServerError;
-					byte[] errorBytes = Encoding.UTF8.GetBytes("Error: " + e.Message);
-					response.OutputStream.Write(errorBytes, 0, errorBytes.Length);
-					Console.WriteLine($"({DateTime.Now}) '{e}'");
+					Console.WriteLine($"({DateTime.Now}) '{e.Message}'");
+					response.StatusCode = e switch
+					{
+						FileNotFoundException or DirectoryNotFoundException => 404,
+						UnauthorizedAccessException => 403,
+						ArgumentException => 400,
+						_ => 500
+					};
 				}
 				finally
 				{

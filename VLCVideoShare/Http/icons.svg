@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+    <symbol id="logo" viewBox="0 0 36 36">
+        <rect width="36" height="36" rx="10" fill="#ff9452" stroke="none"/>
+        <path d="M13 10.7a1 1 0 0 1 1.5-.9l12 7.3a1 1 0 0 1 0 1.8l-12 7.3a1 1 0 0 1-1.5-.9z" fill="#20150f" stroke="none"/>
+    </symbol>
+    <symbol id="folder" viewBox="0 0 36 30">
+        <g stroke="none">
+            <path fill="#dc6829" d="M1 5a4 4 0 0 1 4-4h8l5 5h13a4 4 0 0 1 4 4v14a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5z"/>
+            <rect x="4" y="8" width="28" height="14" rx="2" fill="#ffe2bb"/>
+            <rect x="1" y="10" width="34" height="19" rx="4" fill="#ffa35b"/>
+        </g>
+    </symbol>
+    <symbol id="film" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="3"/>
+        <path d="M6 4v16M18 4v16M2 9h4M2 15h4M18 9h4M18 15h4"/>
+        <path d="M10 9v6l5-3z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="file" viewBox="0 0 24 24">
+        <path d="M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM13 2v6h6M9 12h6M9 16h4"/>
+    </symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/>
+    </symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24">
+        <path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>
+    </symbol>
+</svg>

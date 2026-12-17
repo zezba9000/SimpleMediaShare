@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin · VLC Video Share</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/admin.js"></script>
+</head>
+<body>
+    <header>
+        <div class="wrap bar">
+            <a class="brand" href="/"><svg><use href="/icons.svg#logo"/></svg>VLC Video Share</a>
+            <a href="/">Library</a>
+            <button class="quiet" id="logout">Sign out</button>
+        </div>
+    </header>
+    <main class="wrap admin">
+        <h1>Admin</h1>
+        <section class="panel">
+            <h2><svg><use href="/icons.svg#film"/></svg>Missing thumbnails</h2>
+            <p>Scan all shared folders and save a matching JPG beside each video. Existing images are left alone.</p>
+            <p id="source"></p>
+            <label class="toggle"><input id="folders" type="checkbox" checked>Include folder covers (folder.jpg)</label>
+            <button class="primary" id="start" disabled>Generate missing thumbnails</button>
+            <p id="status" role="status"></p>
+            <dl hidden>
+                <div><dt>TMDB videos</dt><dd id="artwork"></dd></div>
+                <div><dt>Video frames</dt><dd id="frames"></dd></div>
+                <div><dt>Folder covers</dt><dd id="covers"></dd></div>
+                <div><dt>Skipped</dt><dd id="existing"></dd></div>
+                <div><dt>Errors</dt><dd id="errors"></dd></div>
+            </dl>
+            <p class="error" role="alert"></p>
+        </section>
+        <footer>This product uses the <a href="https://www.themoviedb.org/">TMDB</a> API but is not endorsed or certified by TMDB.</footer>
+    </main>
+</body>
+</html>

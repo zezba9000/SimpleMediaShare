@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin sign in · VLC Video Share</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/admin.js"></script>
+</head>
+<body>
+    <header>
+        <div class="wrap bar">
+            <a class="brand" href="/"><svg><use href="/icons.svg#logo"/></svg>VLC Video Share</a>
+            <a href="/">Library</a>
+        </div>
+    </header>
+    <main class="wrap">
+        <form class="panel login" id="login" method="post">
+            <h1>Admin sign in</h1>
+            <label for="password">Admin password</label>
+            <input type="password" id="password" autocomplete="current-password" required autofocus>
+            <button class="primary">Sign in</button>
+            <span class="error" role="alert"></span>
+        </form>
+    </main>
+</body>
+</html>
