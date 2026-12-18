@@ -66,6 +66,9 @@ async function refresh(action) {
         $("#source").textContent = scan.tmdbEnabled
             ? "Search TMDB using embedded titles first, then video filenames. If neither finds artwork, use the middle frame. Folders use a TMDB name match or a cover from inside."
             : "TMDB is off. Videos use the middle frame and folders use a cover from inside. Set TMDB_READ_TOKEN on the server to enable artwork searches.";
+        if (scan.hasShowShares) {
+            $("#source").textContent += " Shares marked with -shows: always use the middle frame for videos. Only folders directly under the marked root get covers.";
+        }
         const verb = scan.resizing ? "Checking sizes" : scan.deleting ? "Deleting" : "Scanning";
         const finished = scan.resizing ? "Size check complete" : scan.deleting ? "Deletion complete" : "Scan complete";
         $("#status").textContent = scan.running ? `${verb}… ${scan.current || ""}` : scan.finished ? finished : "";

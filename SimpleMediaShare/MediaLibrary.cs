@@ -1,7 +1,7 @@
 namespace SimpleMediaShare;
 
 record Folder(string Name, string Path, bool HasThumbnail = false);
-record ScanItem(string Path, string Image, bool IsFolder = false, string Fallback = null);
+record ScanItem(string Path, string Image, bool IsFolder = false, string Fallback = null, bool InShowsShare = false);
 record MediaFile(string Name, string Path, long Size, bool Video, bool HasThumbnail);
 record Listing(string ExternalAddress, bool AdminEnabled, bool AllowDownloads, List<Folder> Breadcrumbs,
 	List<Folder> Folders, List<MediaFile> Files);
@@ -17,11 +17,23 @@ sealed partial class MediaLibrary
 	private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
 		? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 	private readonly string[] roots;
+	private readonly HashSet<string> showRoots;
+	public bool HasShowShares => showRoots.Count != 0;
 
-	public MediaLibrary(IEnumerable<string> paths)
+	public MediaLibrary(IEnumerable<string> paths, IEnumerable<string> showPaths = null)
 	{
-		roots = paths.Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)))
-			.Distinct(PathComparer).ToArray();
+		static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+		roots = paths.Select(Normalize).Distinct(PathComparer).ToArray();
+		showRoots = (showPaths ?? []).Select(Normalize).ToHashSet(PathComparer);
+	}
+
+	// Resolve relative to the configured share, even for a scan started inside a season.
+	private string ShowRoot(string directory)
+	{
+		if (!HasShowShares) return null;
+		for (string current = directory; current != null; current = Path.GetDirectoryName(current))
+			if (showRoots.Contains(current)) return current;
+		return null;
 	}
 
 	private string ShareRoot(string path)
@@ -65,7 +77,7 @@ sealed partial class MediaLibrary
 		if (Directory.Exists(path)) return new(path, FolderImage(path), true);
 		if (!VideoExtensions.Contains(Path.GetExtension(path)) || !File.Exists(path))
 			throw new FileNotFoundException();
-		return new(path, Path.ChangeExtension(path, ".jpg"));
+		return new(path, Path.ChangeExtension(path, ".jpg"), InShowsShare: ShowRoot(Path.GetDirectoryName(path)) != null);
 	}
 
 	public string Thumbnail(string path) => Resolve(ThumbnailItem(path).Image);
@@ -115,6 +127,8 @@ sealed partial class MediaLibrary
 		var visited = new HashSet<string>(PathComparer);
 		return folder == null ? roots.SelectMany(Visit) : Visit(folder);
 
+		static bool UsableCover(string image) => File.Exists(image) && (File.GetAttributes(image) & Excluded) == 0;
+
 		IEnumerable<ScanItem> Visit(string path)
 		{
 			if (!visited.Add(path)) yield break;
@@ -134,7 +148,11 @@ sealed partial class MediaLibrary
 				.Where(file => (file.Attributes & Excluded) == 0 && PathComparer.Equals(file.Extension, ".jpg"))
 				.Select(file => file.Name).ToHashSet(PathComparer) : null;
 
-			// Visit children first so a season or episode cover can represent its parent.
+			string showRoot = ShowRoot(path);
+			bool inShows = showRoot != null;
+			// Generation skips the collection and all seasons. Resize/delete still see existing covers.
+			bool generateCover = includeFolders && !existingOnly &&
+				(!inShows || PathComparer.Equals(Path.GetDirectoryName(path), showRoot));
 			bool containsVideos = false;
 			string fallback = null;
 			foreach (var entry in entries.OrderBy(e => e is DirectoryInfo).ThenBy(e => e.Name))
@@ -147,7 +165,11 @@ sealed partial class MediaLibrary
 					{
 						containsVideos = true;
 						yield return child;
+						// Seasons have no generated cover, so use an episode directly if TMDB misses.
+						if (generateCover && inShows && !child.IsFolder && fallback == null && UsableCover(child.Image))
+							fallback = child.Image;
 					}
+					if (inShows) continue;
 					image = FolderImage(entry.FullName);
 				}
 				else if (VideoExtensions.Contains(entry.Extension))
@@ -155,17 +177,16 @@ sealed partial class MediaLibrary
 					containsVideos = true;
 					image = Path.ChangeExtension(entry.FullName, ".jpg");
 					string name = Path.GetFileName(image);
-					if ((!includeFolders || existingOnly) && PathComparer.Equals(name, "folder.jpg")) continue;
+					if ((!generateCover || inShows) && PathComparer.Equals(name, "folder.jpg")) continue;
 					if (existingOnly && !images.Remove(name)) continue;
-					yield return new(entry.FullName, image);
+					yield return new(entry.FullName, image, InShowsShare: inShows);
 				}
 				else continue;
 
-				if (includeFolders && !existingOnly && fallback == null && File.Exists(image)
-					&& (File.GetAttributes(image) & Excluded) == 0) fallback = image;
+				if (generateCover && fallback == null && UsableCover(image)) fallback = image;
 			}
-			if (includeFolders && (existingOnly ? images.Contains("folder.jpg") : containsVideos))
-				yield return new(path, FolderImage(path), true, fallback);
+			if (existingOnly ? includeFolders && images.Contains("folder.jpg") : generateCover && containsVideos)
+				yield return new(path, FolderImage(path), true, fallback, inShows);
 		}
 	}
 }

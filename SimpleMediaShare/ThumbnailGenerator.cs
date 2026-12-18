@@ -22,18 +22,19 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 
 	public async Task<bool> GenerateAsync(ScanItem item, bool overwrite = false)
 	{
+		bool searchTmdb = TmdbEnabled && (!item.InShowsShare || item.IsFolder);
 		Metadata metadata = null;
 		try
 		{
 			if (!item.IsFolder) metadata = await ProbeAsync(item.Path);
 		}
-		catch (Exception e) when (TmdbEnabled)
+		catch (Exception e) when (searchTmdb)
 		{
 			// A filename match can still work without readable container tags.
 			Console.WriteLine($"FFprobe: {e.Message}");
 		}
 
-		byte[] jpeg = TmdbEnabled ? await FindArtworkAsync(item, metadata) : null;
+		byte[] jpeg = searchTmdb ? await FindArtworkAsync(item, metadata) : null;
 		bool fromTmdb = IsJpeg(jpeg);
 		if (!fromTmdb && item.IsFolder)
 		{
@@ -150,7 +151,7 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 
 	private async Task<byte[]> FindArtworkAsync(ScanItem item, Metadata metadata)
 	{
-		if (item.IsFolder) return await TryArtworkAsync(ParseQuery(Path.GetFileName(item.Path), "multi"));
+		if (item.IsFolder) return await TryArtworkAsync(ParseQuery(Path.GetFileName(item.Path), item.InShowsShare ? "tv" : "multi"));
 
 		// The filename search must not inherit a bad title or year from the container.
 		var filename = ParseQuery(Path.GetFileNameWithoutExtension(item.Path), "movie");

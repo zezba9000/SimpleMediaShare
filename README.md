@@ -9,6 +9,7 @@ An HTTP server for streaming video and audio to VLC and other compatible players
 * Show the **Download** button: `--allow-downloads`. It is hidden by default. This only controls the button; anyone with a stream URL can still save the media.
 * Password protection: `--pass <password>`
 * Enable the separate admin page: `--admin-pass <password>`. Without it, `/admin` is disabled.
+* Share a TV collection: `-shows:<folder-path>`. Repeat for multiple collections. Quote the whole argument for paths with spaces, e.g. `"-shows:E:\TV Shows"`.
 * Open NAT/UPnP on router for quick share: `--open-nat` (NOTE: manual port forwarding can be faster on routers)
 * Use a custom port: `--port 1234` (default is 8085)
 
@@ -31,7 +32,7 @@ Shows/
 
    ```powershell
    $env:TMDB_READ_TOKEN = '<your TMDB read access token>'
-   .\SimpleMediaShare.exe 'D:\Movies' 'D:\Shows' --pass '<share password>' --admin-pass '<separate admin password>'
+   .\SimpleMediaShare.exe 'D:\Movies' '-shows:D:\Shows' --pass '<share password>' --admin-pass '<separate admin password>'
    ```
 
 4. Open `http://localhost:8085/admin`, sign in and confirm **Generate missing thumbnails**. By default, the scan skips existing JPGs and leaves folder covers alone. It runs one item at a time across all shares, including subfolders. You can leave the page and return to see progress.
@@ -49,7 +50,9 @@ While **Admin signed in** appears in the header, the library also offers these a
 * **Video:** Regenerate or delete the thumbnail beside a video. The preview updates in place, and failed regeneration keeps the previous JPG.
 * **Folder:** Regenerate video thumbnails in that folder and its subfolders, optionally including folder covers. Delete just the folder’s cover, or explicitly include all video thumbnails and subfolder covers inside it.
 
-With TMDB enabled, the server tries the embedded movie or show title first. If the tags are missing, generic, or don't yield artwork, it searches again using the cleaned filename (including `S01E01` episodes) without carrying over the embedded year. Identical searches run only once. FFmpeg captures the midpoint frame only when no TMDB artwork is available.
+In ordinary shares with TMDB enabled, the server tries the embedded movie or show title first. If the tags are missing, generic, or don't yield artwork, it searches again using the cleaned filename (including `S01E01` episodes) without carrying over the embedded year. Identical searches run only once. FFmpeg captures the midpoint frame only when no TMDB artwork is available.
+
+In a `-shows:` share, videos at every depth always use their own midpoint frame. With **Include folder covers** enabled, only folders directly under the marked root get a generated `folder.jpg`. The server searches TMDB for a TV series by folder name and falls back to an episode thumbnail. For `D:\Shows\Alpine Trails\Season 1\Episode.mkv`, only `Alpine Trails` gets a cover, not `Shows` or `Season 1`. Existing covers are not removed.
 
 Use a trusted network or HTTPS reverse proxy: plain HTTP is unencrypted, and stream URLs and downloaded playlists include the share password. The admin password is separate and is never added to stream URLs. The admin session expires after eight hours or on another admin sign-in.
 
