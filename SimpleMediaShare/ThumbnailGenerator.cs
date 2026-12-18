@@ -22,7 +22,7 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 
 	public async Task<bool> GenerateAsync(ScanItem item, bool overwrite = false)
 	{
-		bool searchTmdb = TmdbEnabled && (!item.InShowsShare || item.IsFolder);
+		bool searchTmdb = TmdbEnabled && (item.Kind != ShareKind.Shows || item.IsFolder);
 		Metadata metadata = null;
 		try
 		{
@@ -151,7 +151,16 @@ sealed class ThumbnailGenerator(string token, HttpClient client = null)
 
 	private async Task<byte[]> FindArtworkAsync(ScanItem item, Metadata metadata)
 	{
-		if (item.IsFolder) return await TryArtworkAsync(ParseQuery(Path.GetFileName(item.Path), item.InShowsShare ? "tv" : "multi"));
+		if (item.IsFolder)
+		{
+			string kind = item.Kind switch
+			{
+				ShareKind.Shows => "tv",
+				ShareKind.Movies => "movie",
+				_ => "multi"
+			};
+			return await TryArtworkAsync(ParseQuery(Path.GetFileName(item.Path), kind));
+		}
 
 		// The filename search must not inherit a bad title or year from the container.
 		var filename = ParseQuery(Path.GetFileNameWithoutExtension(item.Path), "movie");

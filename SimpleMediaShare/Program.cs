@@ -31,6 +31,7 @@ namespace SimpleMediaShare
 			// get paths
 			var sharePaths = new List<string>();
 			var showPaths = new List<string>();
+			var moviePaths = new List<string>();
 			string adminPass = null;
 			#if DEBUG && ALLOW_DEBUG_PATH
 			if (args.Length == 0)
@@ -53,17 +54,20 @@ namespace SimpleMediaShare
 					continue;
 				}
 				const string showsPrefix = "-shows:";
-				if (arg.StartsWith(showsPrefix, StringComparison.Ordinal))
+				const string moviesPrefix = "-movies:";
+				bool shows = arg.StartsWith(showsPrefix, StringComparison.Ordinal);
+				if (shows || arg.StartsWith(moviesPrefix, StringComparison.Ordinal))
 				{
-					string path = arg[showsPrefix.Length..];
+					string prefix = shows ? showsPrefix : moviesPrefix;
+					string path = arg[prefix.Length..];
 					if (string.IsNullOrWhiteSpace(path))
 					{
-						Console.Error.WriteLine("Expected a folder path. Use -shows:<folder-path>.");
+						Console.Error.WriteLine($"Expected a folder path. Use {prefix}<folder-path>.");
 						Environment.ExitCode = 1;
 						return;
 					}
 					sharePaths.Add(path);
-					showPaths.Add(path);
+					(shows ? showPaths : moviePaths).Add(path);
 					continue;
 				}
 				if (!arg.StartsWith("--"))
@@ -73,7 +77,7 @@ namespace SimpleMediaShare
 				}
 				if (arg is not ("--port" or "--pass" or "--admin-pass"))
 				{
-					Console.Error.WriteLine("Unknown option. Use -shows:<folder>, --open-nat, --allow-downloads, --port <number>, --pass <password> or --admin-pass <password>.");
+					Console.Error.WriteLine("Unknown option. Use -shows:<folder>, -movies:<folder>, --open-nat, --allow-downloads, --port <number>, --pass <password> or --admin-pass <password>.");
 					Environment.ExitCode = 1;
 					return;
 				}
@@ -101,7 +105,7 @@ namespace SimpleMediaShare
 				return;
 			}
 
-			library = new MediaLibrary(sharePaths, showPaths);
+			library = new MediaLibrary(sharePaths, showPaths, moviePaths);
 			if (adminPass != null) admin = new AdminPage(adminPass, library);
 
 			// start http thread

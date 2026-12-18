@@ -4,7 +4,8 @@ using System.Text;
 
 namespace SimpleMediaShare;
 
-record ScanStatus(bool TmdbEnabled, bool HasShowShares, bool Running = false, int Existing = 0, int Artwork = 0, int Folders = 0,
+record ScanStatus(bool TmdbEnabled, bool HasShowShares, bool HasMovieShares, bool Running = false,
+	int Existing = 0, int Artwork = 0, int Folders = 0,
 	int Frames = 0, int Errors = 0, string Current = null, string LastError = null, bool Finished = false,
 	string Warning = null, bool Deleting = false, int Deleted = 0, bool Resizing = false, int Resized = 0);
 
@@ -194,7 +195,8 @@ sealed class AdminPage(string password, MediaLibrary library)
 				else
 				{
 					var generator = new ThumbnailGenerator(token);
-					status = new(generator.TmdbEnabled, library.HasShowShares, Running: true, Deleting: deleting, Resizing: resizing);
+					status = new(generator.TmdbEnabled, library.HasShowShares, library.HasMovieShares,
+						Running: true, Deleting: deleting, Resizing: resizing);
 					bool includeFolders = resizing || (folderOnly && deleting) || request.QueryString["folders"] == "true";
 					bool regenerate = folderOnly || request.QueryString["regenerate"] == "true";
 					worker = Task.Run(() => ScanAsync(generator, includeFolders, regenerate, folder));
@@ -202,7 +204,8 @@ sealed class AdminPage(string password, MediaLibrary library)
 				}
 			}
 		}
-		await WebFiles.JsonAsync(response, status ?? new(!string.IsNullOrWhiteSpace(token), library.HasShowShares), WebJson.Default.ScanStatus);
+		await WebFiles.JsonAsync(response, status ?? new(!string.IsNullOrWhiteSpace(token), library.HasShowShares,
+			library.HasMovieShares), WebJson.Default.ScanStatus);
 	}
 
 	private bool CanOverwrite(ScanItem item)
